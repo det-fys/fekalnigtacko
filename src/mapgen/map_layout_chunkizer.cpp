@@ -7,6 +7,7 @@ void mg::MapLayoutChunkizer::Chunkize(const ResourceSet& res, const MapLayout& m
     Clear();
     ChunkizeObjs(res, map);
     ChunkizePaths(res, map, jp);
+    ChunkizeAreas(res, map);
 }
 
 const mg::MapLayoutChunk* mg::MapLayoutChunkizer::GetChunkLayout(const glm::ivec2& coord) const
@@ -148,6 +149,35 @@ void mg::MapLayoutChunkizer::ChunkizePaths(const ResourceSet& res, const MapLayo
                 auto& chunk_link = chunk_junction.links[path.endpoints[j].link_idx];
                 chunk_link.path_id = i;
                 //chunk_link.path_from_end = j == 1; // true if end point //// this should not change
+            }
+        }
+    }
+
+
+}
+
+void mg::MapLayoutChunkizer::ChunkizeAreas(const ResourceSet& res, const MapLayout& map)
+{
+    for (const auto& area : map.areas)
+    {
+        if (area.area_type_id == INVALID_RES_ID)
+            continue; // invalid area type
+
+        AABBD3 area_aabb{};
+        for (const auto& vert : area.verts)
+        {
+            area_aabb.AddPoint(vert);
+        }
+
+        auto [min_chunk, max_chunk] = mg::GetChunkRange(map.cfg, AABBD2(area_aabb.min, area_aabb.max), true);
+
+        for (int x = min_chunk.x; x <= max_chunk.x; ++x)
+        {
+            for (int y = min_chunk.y; y <= max_chunk.y; ++y)
+            {
+                glm::ivec2 chunk_coord{x, y};
+                auto& chunk = chunks_[chunk_coord];
+                chunk.areas.emplace_back(area);
             }
         }
     }

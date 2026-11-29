@@ -42,6 +42,20 @@ void mg::SaveMapLayout(const std::string& file_name, const ResourceSet& res, con
         oss << '\n';
     }
 
+    // write areas
+    for (const auto& area : map.areas)
+    {
+        oss << "area ";
+        oss << (area.area_type_id == mg::INVALID_RES_ID ? "none" : res.GetAreaTypes().GetByIndex(area.area_type_id).name);
+        
+        oss << ' ' << area.verts.size() << ' ';
+        for (const auto& vert : area.verts)
+        {
+            oss << ' ' << vert.x << ' ' << vert.y << ' ' << vert.z << ' ';
+        }
+        oss << '\n';
+    }
+
     fs::WriteFile(file_name, oss.str());
 }
 
@@ -97,6 +111,25 @@ mg::MapLayout mg::LoadMapLayout(const std::string& file_name, const ResourceSet&
                 {
                     throw std::runtime_error("Unknown waypoint parameter: " + param);
                 }
+            }
+        }
+        else if (cmd == "area")
+        {
+            std::string area_type_name;
+            uint32_t num_verts;
+            iss >> area_type_name >> num_verts;
+
+            auto area_type_id =
+                area_type_name == "none" ? INVALID_RES_ID : res.GetAreaTypes().GetIndexByName(area_type_name);
+
+            auto& area = map.areas.emplace_back();
+            area.area_type_id = area_type_id;
+            
+            for (uint32_t i = 0; i < num_verts; ++i)
+            {
+                glm::dvec3 vert{};
+                iss >> vert.x >> vert.y >> vert.z;
+                area.verts.push_back(vert);
             }
         }
         else

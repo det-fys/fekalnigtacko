@@ -128,6 +128,14 @@ struct StaticObjectModelDir
     std::map<std::string, uint32_t> models;
 };
 
+// area type
+struct AreaType
+{
+    std::string name;
+    TemplateMaterialRef ground_material{};
+    bool deforest = false;
+};
+
 // set
 
 template <typename T>
@@ -187,6 +195,7 @@ public:
     const ResourceArray<TemplateProfile>& GetProfiles() const { return profiles_; }
     const ResourceArray<TemplateMesh>& GetMeshes() const { return meshes_; }
     const ResourceArray<StaticObjectModel>& GetModels() const { return models_; }
+    const ResourceArray<AreaType>& GetAreaTypes() const { return area_types_; }
 
     const StaticObjectModelDir& GetStaticModelsRoot() const { return models_root_; }
 
@@ -198,6 +207,7 @@ private:
     ResourceArray<TemplateProfile> profiles_;
     ResourceArray<TemplateMesh> meshes_;
     ResourceArray<StaticObjectModel> models_;
+    ResourceArray<AreaType> area_types_;
 
     StaticObjectModelDir models_root_;
 };

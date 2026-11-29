@@ -50,8 +50,16 @@ struct ChunkTile
 {
     float height = 0.0f;
     uint8_t obstruction_level = 0;
+    uint8_t deforestation_level = 0;
     uint8_t forest_level = 0;
     ChunkTileFlags flags = 0;
+};
+
+struct MapLayoutChunk
+{
+    std::vector<StaticObject> objs;
+    PathSet jp{};
+    std::vector<Area> areas;
 };
 
 struct ChunkParams
@@ -60,8 +68,7 @@ struct ChunkParams
     glm::ivec2 coord{0};
     uint32_t lod = 0;
     bool collision_only = false;
-    std::vector<StaticObject> objs;
-    PathSet jp{};
+    MapLayoutChunk layout{};
 };
 
 struct ChunkOutputObject

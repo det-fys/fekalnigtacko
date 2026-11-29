@@ -620,10 +620,7 @@ void game::World::GetChunkParams(mg::ChunkParams& params)
     if (map_chunk)
     {
         // encode and decode to ensure the same quantization as when sending over net
-        auto new_chunk = mg::ReencodeMapLayoutChunk(proc_->chunk_layout_buffer, *map_chunk, *proc_->res);
-
-        params.objs = std::move(new_chunk.objs);
-        params.jp = std::move(new_chunk.jp);
+        params.layout = mg::ReencodeMapLayoutChunk(proc_->chunk_layout_buffer, *map_chunk, *proc_->res);
     }
 }
 

@@ -13,12 +13,6 @@
 namespace mg
 {
 
-struct MapLayoutChunk
-{
-    std::vector<StaticObject> objs;
-    PathSet jp{};
-};
-
 class MapLayoutChunkizer
 {
 public:
@@ -31,6 +25,7 @@ private:
     void Clear();
     void ChunkizeObjs(const ResourceSet& res, const MapLayout& map);
     void ChunkizePaths(const ResourceSet& res, const MapLayout& map, const PathSet& jp);
+    void ChunkizeAreas(const ResourceSet& res, const MapLayout& map);
 
     std::unordered_map<glm::ivec2, MapLayoutChunk> chunks_;
 

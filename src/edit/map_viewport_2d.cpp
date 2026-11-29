@@ -80,6 +80,36 @@ void edit::MapViewport2D::Draw(ImDrawList& draw_list)
                                   IM_COL32(255, 255, 0, 255));
     }
 
+    // draw 3d camera
+    auto& cam_pos = GetProperties().cam_pos_3d;
+    if (aabb_.CollidesWith(AABB2(glm::vec2(cam_pos.x - 5.0f, cam_pos.y - 5.0f), glm::vec2(cam_pos.x + 5.0f, cam_pos.y + 5.0f))))
+    {
+        auto cam_yaw = -GetProperties().cam_yaw_3d + glm::radians(90.0f);
+        constexpr float cam_fov = 90.0f;
+        auto cam_edge0_angle = cam_yaw + glm::radians(cam_fov * 0.5f);
+        auto cam_edge1_angle = cam_yaw - glm::radians(cam_fov * 0.5f);
+
+        constexpr float CAM_LINE_LENGTH = 10.0f;
+
+        auto cam_edge0 = glm::dvec2(cam_pos.x + std::cos(cam_edge0_angle) * CAM_LINE_LENGTH,
+                                    cam_pos.y + std::sin(cam_edge0_angle) * CAM_LINE_LENGTH);
+        auto cam_edge1 = glm::dvec2(cam_pos.x + std::cos(cam_edge1_angle) * CAM_LINE_LENGTH,
+                                    cam_pos.y + std::sin(cam_edge1_angle) * CAM_LINE_LENGTH);
+
+        constexpr uint32_t CAM_COLOR = IM_COL32(5, 50, 200, 255);
+
+        draw_list.AddLine(im::VecToImGui(controls_.WsToCanvas(glm::vec2(cam_pos.x, cam_pos.y))),
+                          im::VecToImGui(controls_.WsToCanvas(cam_edge0)), CAM_COLOR, 2.0f);
+
+        draw_list.AddLine(im::VecToImGui(controls_.WsToCanvas(glm::vec2(cam_pos.x, cam_pos.y))),
+                          im::VecToImGui(controls_.WsToCanvas(cam_edge1)), CAM_COLOR, 2.0f);
+
+        draw_list.AddCircleFilled(im::VecToImGui(controls_.WsToCanvas(glm::vec2(cam_pos.x, cam_pos.y))), 5.0f,
+                                  CAM_COLOR);
+    
+        
+    }
+
     DrawChunks(draw_list);
 }
 
@@ -117,6 +147,15 @@ void edit::MapViewport2D::ShowContextMenuContent()
         project.CloneSelection(new_obj_pos_);
     }
 
+    if (IsContextMenuShown())
+        ImGui::SeparatorText("camera");
+
+    if (ContextMenuItem("Move 3D camera here", "F", ImGuiKey_F))
+    {
+        auto& props = GetProperties();
+        props.cam_pos_3d = glm::dvec3(new_obj_pos_, project.GetTerrainHeight(new_obj_pos_) + 10.0);
+    }
+
     if (!IsContextMenuShown())
         return;
 
@@ -130,6 +169,11 @@ void edit::MapViewport2D::ShowContextMenuContent()
     if (ImGui::MenuItem("add waypoint"))
     {
         project.AddWaypoint(new_obj_pos_);
+    }
+
+    if (ImGui::MenuItem("add area"))
+    {
+        project.AddArea(new_obj_pos_);
     }
 }
 

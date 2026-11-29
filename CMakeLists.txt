@@ -174,6 +174,7 @@ if(BUILD_CLIENT)
         "src/client/key_map.cpp"
         "src/client/main.cpp"
         "src/client/settings.cpp"
+        "src/edit/area.cpp"
         "src/edit/chunk_manager_project.cpp"
         "src/edit/map_edit.cpp"
         "src/edit/map_project.cpp"

@@ -3,6 +3,8 @@
 #include "defs.hpp"
 #include "net/utils.hpp"
 
+#include "chunk_limits.hpp"
+
 namespace
 {
 
@@ -78,15 +80,23 @@ void mg::WriteMapLayoutChunk(net::OutMessage& msg, const MapLayoutChunk& map_chu
             net::WriteFarPosition(msg, path_points[j]);
         }
     }
+
+    // write areas
+    msg.WriteVarUInt(static_cast<uint64_t>(map_chunk.areas.size()));
+    for (const auto& area : map_chunk.areas)
+    {
+        msg.WriteVarUInt(EncodeID(area.area_type_id));
+
+        msg.WriteVarInt(static_cast<int64_t>(area.verts.size()));
+        for (const auto& vert : area.verts)
+        {
+            net::WriteFarPosition(msg, vert);
+        }
+    }
 }
 
 bool mg::ReadMapLayoutChunk(net::InMessage& msg, MapLayoutChunk& map_chunk, const ResourceSet& res)
 {
-    constexpr uint64_t MAX_OBJS = 1000;
-    constexpr uint64_t MAX_JUNCTIONS = 100;
-    constexpr uint64_t MAX_PATHS = 100;
-    constexpr uint64_t MAX_PATH_POINTS = 1000;
-
     // read objs
     uint64_t num_objs = 0;
     if (!msg.ReadVarUInt(num_objs) || num_objs > MAX_OBJS)
@@ -212,6 +222,38 @@ bool mg::ReadMapLayoutChunk(net::InMessage& msg, MapLayoutChunk& map_chunk, cons
             }
 
             if (!net::ReadFarPosition(msg, point))
+                return false;
+        }
+    }
+
+    // read areas
+    uint64_t num_areas = 0;
+    if (!msg.ReadVarUInt(num_areas) || num_areas > MAX_AREAS)
+        return false;
+
+    map_chunk.areas.resize(num_areas);
+    for (uint64_t i = 0; i < num_areas; ++i)
+    {
+        auto& area = map_chunk.areas[i];
+
+        // read area type
+        uint64_t area_type_id_encoded;
+        if (!msg.ReadVarUInt(area_type_id_encoded))
+            return false;
+        area.area_type_id = DecodeID(area_type_id_encoded);
+        
+        if (!res.GetAreaTypes().TryGetByIndex(area.area_type_id))
+            return false; // invalid area type id
+        
+        // read verts
+        uint64_t num_verts = 0;
+        if (!msg.ReadVarInt(reinterpret_cast<int64_t&>(num_verts)) || num_verts < 3 || num_verts > MAX_AREA_VERTS)
+            return false;
+        area.verts.resize(num_verts);
+        
+        for (uint32_t j = 0; j < num_verts; ++j)
+        {
+            if (!net::ReadFarPosition(msg, area.verts[j]))
                 return false;
         }
     }

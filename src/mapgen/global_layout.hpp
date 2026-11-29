@@ -10,7 +10,7 @@
 
 #include "map_config.hpp"
 
-namespace mg
+namespace mg::global
 {
 
 constexpr uint32_t INVALID_IDX = UINT32_MAX;

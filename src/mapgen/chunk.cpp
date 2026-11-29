@@ -5,6 +5,7 @@
 #include <optional>
 #include <set>
 #include <random>
+#include <chrono>
 
 #include "samplers.hpp"
 #include <tpp_interface.hpp>
@@ -169,6 +170,22 @@ struct RawMeshTriangle
     mg::TemplateMaterialRef material;
 };
 
+using HeightmeshTriangleFlags = uint8_t;
+enum HeightmeshTriangleFlag : HeightmeshTriangleFlags
+{
+    HMTF_NONE = 0,
+    HMTF_HEIGHT = 1,
+    HMTF_CUT = 2,
+    HMTF_DEFOREST = 4,
+    HMTF_OBSTRUCT = 8,
+};
+
+struct HeightmeshTriangle
+{
+    mg::Triangle tri{};
+    HeightmeshTriangleFlags flags = HMTF_NONE;
+};
+
 struct ChunkGenerator
 {
     const ResourceSet& res;
@@ -212,7 +229,7 @@ struct ChunkGenerator
 
     // heightmesh
     std::vector<glm::vec3> hm_verts;
-    std::vector<mg::Triangle> hm_tris;
+    std::vector<HeightmeshTriangle> hm_tris;
 
     ChunkGenerator(const mg::ResourceSet& res, const mg::ChunkParams& params, mg::Chunk& chunk)
         : res(res), params(params), chunk(chunk), bounds(GetChunkAABB(params.cfg, params.coord)),
@@ -232,10 +249,13 @@ struct ChunkGenerator
 
     void Generate()
     {
+        auto start_time = std::chrono::high_resolution_clock::now();
+
         SetupLod();
         InitHeightmap();
         GenerateJunctionAndPathMeshes();
         GenerateHeightmesh();
+        GenerateAreaHeightmeshes();
         AppendObjects();
         AppendObjectsHeightmeshes();
         RasterizeHeightmesh();
@@ -244,6 +264,11 @@ struct ChunkGenerator
         GenerateGrass();
         TriangulateTerrain();
         GenerateOutputMesh();
+
+        auto end_time = std::chrono::high_resolution_clock::now();
+
+        std::chrono::duration<double, std::milli> elapsed = end_time - start_time;
+        std::cout << "Chunk generation time: " << elapsed.count() << " ms" << std::endl;
     }
 
     void SetupLod()
@@ -415,8 +440,8 @@ struct ChunkGenerator
             auto& junction_link = junction.links[i];
             if (junction_link.path_id == INVALID_ID)
                 continue; // no path for this link
-            const auto& path = params.jp.paths[junction_link.path_id];
-            temp_paths[i].SetPoints(params.jp.GetPathPoints(junction_link.path_id));
+            const auto& path = params.layout.jp.paths[junction_link.path_id];
+            temp_paths[i].SetPoints(params.layout.jp.GetPathPoints(junction_link.path_id));
         }
 
         junction_gen.base_vertex = static_cast<uint32_t>(raw_verts.size());
@@ -523,15 +548,15 @@ struct ChunkGenerator
 
     void GeneratePathMesh(uint32_t path_id)
     {
-        const auto& path = params.jp.paths[path_id];
+        const auto& path = params.layout.jp.paths[path_id];
 
         const auto& start_endpoint = path.endpoints[0];
         const auto& end_endpoint = path.endpoints[1];
 
-        const auto& start_junction = params.jp.junctions[start_endpoint.junction_id];
+        const auto& start_junction = params.layout.jp.junctions[start_endpoint.junction_id];
         const auto& start_junction_gen = junctions_gen[start_endpoint.junction_id];
         const auto& start_junction_mesh = res.GetMeshes().GetByIndex(start_junction.mesh_id);
-        const auto& end_junction = params.jp.junctions[end_endpoint.junction_id];
+        const auto& end_junction = params.layout.jp.junctions[end_endpoint.junction_id];
         const auto& end_junction_gen = junctions_gen[end_endpoint.junction_id];
         const auto& end_junction_mesh = res.GetMeshes().GetByIndex(end_junction.mesh_id);
 
@@ -543,7 +568,7 @@ struct ChunkGenerator
         std::span<uint32_t> end_verts(vertices.data() + verts_count, verts_count);
 
         auto& spline = temp_paths[0];
-        spline.SetPoints(params.jp.GetPathPoints(path_id));
+        spline.SetPoints(params.layout.jp.GetPathPoints(path_id));
 
         bool have_start_verts = false;
 
@@ -595,13 +620,13 @@ struct ChunkGenerator
 
     void GenerateJunctionAndPathMeshes()
     {
-        junctions_gen.resize(params.jp.junctions.size());
-        for (uint32_t i = 0; i < params.jp.junctions.size(); ++i)
+        junctions_gen.resize(params.layout.jp.junctions.size());
+        for (uint32_t i = 0; i < params.layout.jp.junctions.size(); ++i)
         {
-            GenerateJunctionMesh(params.jp.junctions[i], junctions_gen[i]);
+            GenerateJunctionMesh(params.layout.jp.junctions[i], junctions_gen[i]);
         }
 
-        for (uint32_t i = 0; i < params.jp.paths.size(); ++i)
+        for (uint32_t i = 0; i < params.layout.jp.paths.size(); ++i)
         {
             GeneratePathMesh(i);
         }
@@ -618,7 +643,7 @@ struct ChunkGenerator
             const auto& v1 = raw_verts[tri.tri[1]];
             const auto& v2 = raw_verts[tri.tri[2]];
 
-            mg::Triangle hm_tri{};
+            HeightmeshTriangle hm_tri{};
             for (uint32_t i = 0; i < 3; ++i)
             {
                 auto& v = raw_verts[tri.tri[i]];
@@ -627,16 +652,211 @@ struct ChunkGenerator
                     v.hm_vertex_idx = static_cast<uint32_t>(hm_verts.size());
                     hm_verts.emplace_back(v.pos);
                 }
-                hm_tri[i] = v.hm_vertex_idx;
+                hm_tri.tri[i] = v.hm_vertex_idx;
             }
 
+            hm_tri.flags = HMTF_HEIGHT | HMTF_CUT | HMTF_OBSTRUCT;
             hm_tris.emplace_back(hm_tri);
+        }
+    }
+
+    double SignedArea(std::span<const glm::dvec3> verts)
+    {
+        if (verts.size() < 3)
+            return 0.0;
+
+        double area = 0.0;
+
+        for (size_t i = 0; i < verts.size(); ++i)
+        {
+            const auto& v0 = verts[i];
+            const auto& v1 = verts[(i + 1) % verts.size()];
+
+            area += v0.x * v1.y - v1.x * v0.y;
+        }
+
+        return area * 0.5;
+    }
+
+    void GenerateAreaHeightmeshes()
+    {
+        std::vector<glm::dvec3> area_verts;
+        std::vector<size_t> polygon;
+
+        for (auto& area : params.layout.areas)
+        {
+            if (area.area_type_id == INVALID_RES_ID)
+                continue;
+
+            //const auto& area_type = res.GetAreaTypes().GetByIndex(area.area_type_id);
+            const HeightmeshTriangleFlags hm_flags = HMTF_DEFOREST;
+
+            area_verts.clear();
+
+            auto signed_area = SignedArea(area.verts);
+            if (area.verts.size() < 3 || !std::isfinite(signed_area) || signed_area == 0.0)
+                continue;
+
+            if (signed_area >= 0.0)
+            {
+                std::copy(area.verts.begin(), area.verts.end(), std::back_inserter(area_verts));
+            }
+            else
+            {
+                // reverse
+                std::reverse_copy(area.verts.begin(), area.verts.end(), std::back_inserter(area_verts));
+            }
+
+            // Ear clipping works on a CCW polygon. Keep source vertex indices so
+            // that the emitted triangles can use the original heights.
+            polygon.clear();
+            polygon.reserve(area_verts.size());
+
+            bool valid = true;
+            for (size_t i = 0; i < area_verts.size(); ++i)
+            {
+                const auto& p = area_verts[i];
+                if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+                {
+                    valid = false;
+                    break;
+                }
+
+                // Consecutive duplicate XY points cannot form an ear. Discard
+                // them deterministically (the first point retains its Z).
+                if (polygon.empty() || area_verts[polygon.back()].x != p.x || area_verts[polygon.back()].y != p.y)
+                    polygon.push_back(i);
+            }
+            if (!valid)
+                continue;
+
+            if (polygon.size() > 1 && area_verts[polygon.front()].x == area_verts[polygon.back()].x &&
+                area_verts[polygon.front()].y == area_verts[polygon.back()].y)
+            {
+                polygon.pop_back();
+            }
+            if (polygon.size() < 3)
+                continue;
+
+            auto cross = [&area_verts](size_t a, size_t b, size_t c) {
+                const auto& p0 = area_verts[a];
+                const auto& p1 = area_verts[b];
+                const auto& p2 = area_verts[c];
+                return (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x);
+            };
+
+            // Remove between-neighbor collinear vertices. Besides avoiding
+            // zero-area ears, this makes polygons with redundant edge points
+            // behave the same as their simplified outlines.
+            bool changed = true;
+            while (changed && polygon.size() > 3)
+            {
+                changed = false;
+                for (size_t i = 0; i < polygon.size(); ++i)
+                {
+                    const size_t prev = polygon[(i + polygon.size() - 1) % polygon.size()];
+                    const size_t curr = polygon[i];
+                    const size_t next = polygon[(i + 1) % polygon.size()];
+                    const auto& p0 = area_verts[prev];
+                    const auto& p1 = area_verts[curr];
+                    const auto& p2 = area_verts[next];
+                    const double turn = cross(prev, curr, next);
+                    const double between = (p1.x - p0.x) * (p1.x - p2.x) + (p1.y - p0.y) * (p1.y - p2.y);
+                    if (turn == 0.0 && between <= 0.0)
+                    {
+                        polygon.erase(polygon.begin() + i);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (polygon.size() < 3)
+                continue;
+
+            // Reject a degenerate or numerically invalid outline before adding
+            // vertices, so malformed input never leaves partial heightmesh data.
+            double polygon_area = 0.0;
+            for (size_t i = 0; i < polygon.size(); ++i)
+            {
+                const auto& p0 = area_verts[polygon[i]];
+                const auto& p1 = area_verts[polygon[(i + 1) % polygon.size()]];
+                polygon_area += p0.x * p1.y - p1.x * p0.y;
+            }
+            if (!std::isfinite(polygon_area) || polygon_area <= 0.0)
+                continue;
+
+            const size_t max_index = static_cast<size_t>(~uint32_t{0});
+            if (hm_verts.size() > max_index || area_verts.size() > max_index - hm_verts.size())
+                continue;
+
+            const uint32_t base_idx = static_cast<uint32_t>(hm_verts.size());
+            for (const auto& vert : area_verts)
+                hm_verts.emplace_back(glm::vec3(vert - glm::dvec3(chunk_center, 0.0)));
+
+            auto point_in_or_on_triangle = [&area_verts, &cross](size_t p, size_t a, size_t b, size_t c) {
+                return cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0;
+            };
+
+            // Clip one ear at a time. The scan order is stable, and the
+            // containment check considers only remaining polygon vertices.
+            while (polygon.size() > 3)
+            {
+                bool clipped = false;
+                for (size_t i = 0; i < polygon.size(); ++i)
+                {
+                    const size_t prev = polygon[(i + polygon.size() - 1) % polygon.size()];
+                    const size_t curr = polygon[i];
+                    const size_t next = polygon[(i + 1) % polygon.size()];
+                    if (cross(prev, curr, next) <= 0.0)
+                        continue;
+
+                    bool contains_vertex = false;
+                    for (size_t j = 0; j < polygon.size(); ++j)
+                    {
+                        const size_t candidate = polygon[j];
+                        if (candidate == prev || candidate == curr || candidate == next)
+                            continue;
+                        if (point_in_or_on_triangle(candidate, prev, curr, next))
+                        {
+                            contains_vertex = true;
+                            break;
+                        }
+                    }
+                    if (contains_vertex)
+                        continue;
+
+                    HeightmeshTriangle& hm_tri = hm_tris.emplace_back();
+                    hm_tri.tri[0] = base_idx + static_cast<uint32_t>(prev);
+                    hm_tri.tri[1] = base_idx + static_cast<uint32_t>(curr);
+                    hm_tri.tri[2] = base_idx + static_cast<uint32_t>(next);
+                    hm_tri.flags = hm_flags;
+
+                    polygon.erase(polygon.begin() + i);
+                    clipped = true;
+                    break;
+                }
+
+                // Self-intersections and other invalid outlines can have no
+                // valid ear. Stop in a deterministic state instead of looping.
+                if (!clipped)
+                    break;
+            }
+
+            if (polygon.size() == 3 && cross(polygon[0], polygon[1], polygon[2]) > 0.0)
+            {
+                HeightmeshTriangle& hm_tri = hm_tris.emplace_back();
+                hm_tri.tri[0] = base_idx + static_cast<uint32_t>(polygon[0]);
+                hm_tri.tri[1] = base_idx + static_cast<uint32_t>(polygon[1]);
+                hm_tri.tri[2] = base_idx + static_cast<uint32_t>(polygon[2]);
+                hm_tri.flags = hm_flags;
+            }
+
         }
     }
 
     void AppendObjects()
     {
-        for (const auto& obj : params.objs)
+        for (const auto& obj : params.layout.objs)
         {
             if (!bounds.Contains(obj.trans.position))
                 continue; // not primary chunk for this obj
@@ -650,7 +870,7 @@ struct ChunkGenerator
 
     void AppendObjectsHeightmeshes()
     {
-        for (const auto& obj : params.objs)
+        for (const auto& obj : params.layout.objs)
         {
             const auto& mgmodel = res.GetModels().GetByIndex(obj.model_id);
 
@@ -670,7 +890,11 @@ struct ChunkGenerator
 
             for (const auto& tri : tris)
             {
-                hm_tris.emplace_back(base_idx + tri[0], base_idx + tri[1], base_idx + tri[2]);
+                auto& hm_tri = hm_tris.emplace_back();
+                hm_tri.tri[0] = base_idx + tri[0];
+                hm_tri.tri[1] = base_idx + tri[1];
+                hm_tri.tri[2] = base_idx + tri[2];
+                hm_tri.flags = HMTF_HEIGHT | HMTF_OBSTRUCT;
             }
         }
     }
@@ -698,14 +922,14 @@ struct ChunkGenerator
         const glm::ivec2 grid_size(tiles_stride);
         const float eps = 1e-6f;
 
-        for (const auto& tri : hm_tris)
+        for (const auto& hm_tri : hm_tris)
         {
             std::array<glm::vec2, 3> pos_ts;
             AABB2 tri_aabb_ts;
 
             for (int i = 0; i < 3; ++i)
             {
-                glm::vec3 world_pos = hm_verts[tri[i]];
+                glm::vec3 world_pos = hm_verts[hm_tri.tri[i]];
                 glm::vec2 tile_pos = (glm::vec2(world_pos) - local_tiles_aabb.min) / tile_size;
                 pos_ts[i] = tile_pos;
                 tri_aabb_ts.AddPoint(tile_pos);
@@ -760,11 +984,24 @@ struct ChunkGenerator
                         float w = e1 * inv_area; // weight for vert 0
                         float u = e2 * inv_area; // weight for vert 1
 
-                        float height = u * hm_verts[tri[0]].z + w * hm_verts[tri[1]].z + v * hm_verts[tri[2]].z;
+                        float height = u * hm_verts[hm_tri.tri[0]].z + w * hm_verts[hm_tri.tri[1]].z +
+                                       v * hm_verts[hm_tri.tri[2]].z;
 
-                        tile_update.override_height[0] += height;
-                        tile_update.override_height_weight[0] += 1.0f;
-                        tile.obstruction_level = 255;
+                        if (hm_tri.flags & HMTF_HEIGHT)
+                        {
+                            tile_update.override_height[0] += height;
+                            tile_update.override_height_weight[0] += 1.0f;
+                        }
+                        
+                        if (hm_tri.flags & HMTF_OBSTRUCT)
+                        {
+                            tile.obstruction_level = 255;
+                        }
+
+                        if (hm_tri.flags & HMTF_DEFOREST)
+                        {
+                            tile.deforestation_level = 255;
+                        }
                     }
                 }
             }
@@ -779,8 +1016,8 @@ struct ChunkGenerator
                 {
                     auto& tile = tiles[y * tiles_stride + x];
 
-                    if (tile.obstruction_level == 255)
-                        continue;
+                    //if (tile.obstruction_level == 255)
+                    //    continue;
 
                     for (int dy = -1; dy <= 1; ++dy)
                     {
@@ -796,6 +1033,8 @@ struct ChunkGenerator
                                 auto& neighbor_tile = tiles[ny * tiles_stride + nx];
                                 tile.obstruction_level = glm::max(
                                     tile.obstruction_level, static_cast<uint8_t>(neighbor_tile.obstruction_level / 2));
+                                tile.deforestation_level = glm::max(
+                                    tile.deforestation_level, static_cast<uint8_t>(neighbor_tile.deforestation_level / 2));
                             }
                         }
                     }
@@ -916,7 +1155,7 @@ struct ChunkGenerator
 
                 auto forest = forest_sampler.Get(pos);
                 tile.forest_level = static_cast<uint8_t>(forest.intensity * 255.0f);
-                if (tile.obstruction_level > 0)
+                if (tile.deforestation_level > 0)
                 {
                     tile.forest_level = 0;
                 }
@@ -994,7 +1233,7 @@ struct ChunkGenerator
             auto brightness = glm::mix(0.85f, 1.0f, dist(rng));
             auto color_variation = glm::vec3(dist(rng), dist(rng), dist(rng)) * 0.1f + 0.9f;
 
-            if (tile->forest_level == 0 || tile->obstruction_level >= 127)
+            if (tile->forest_level == 0 || tile->obstruction_level >= 31)
                 continue;
 
             if (tile->height < 12.0f)
@@ -1118,9 +1357,11 @@ struct ChunkGenerator
             });
 
         std::array<uint32_t, 5> grass_mesh_ids = {
-            res.GetMeshes().GetIndexByName("grass1"), res.GetMeshes().GetIndexByName("grass2"),
-            res.GetMeshes().GetIndexByName("grass3"), res.GetMeshes().GetIndexByName("grass4"),
+            res.GetMeshes().GetIndexByName("grass4"), res.GetMeshes().GetIndexByName("grass2"),
+            res.GetMeshes().GetIndexByName("grass3"), res.GetMeshes().GetIndexByName("grass1"),
             res.GetMeshes().GetIndexByName("grass5")};
+
+        constexpr size_t grass_meshes_small = 3;
 
         std::mt19937 rng(grass_seed + params.coord.x * 73856093 + params.coord.y * 19349663);
         std::uniform_real_distribution<float> dist(0.0f, 1.0f);
@@ -1136,7 +1377,7 @@ struct ChunkGenerator
 
             // random vals
             auto cull = dist(rng);
-            auto mesh_idx = grass_mesh_ids[static_cast<size_t>(rng() % grass_mesh_ids.size())];
+            auto mesh_idx_raw = rng();
             auto scale = glm::mix(1.1f, 1.5f, dist(rng));
             auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), dist(rng));
             auto z_offset = glm::mix(0.0f, 0.1f, dist(rng));
@@ -1165,6 +1406,10 @@ struct ChunkGenerator
             if (cull > keep_chance || tile->forest_level > 200 || tile->obstruction_level > 50)
                 continue; // skip grass in forest or obstruction
             
+            const bool allow_big = tile->obstruction_level == 0;
+            const auto mesh_idx_max = allow_big ? grass_mesh_ids.size() : grass_meshes_small;
+            auto mesh_idx = grass_mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_idx_max)];
+
             auto color = color_sampler.GetGrassColor(pos);
             color *= grass_sampler.GetBrightness(pos);
             color *= color_variation;
@@ -1184,7 +1429,6 @@ struct ChunkGenerator
 
     void TriangulateTerrain()
     {
-        auto terrain_points_offset = hm_verts.size();
         std::vector<glm::dvec2> terrain_points;
 
         const float r = 3.0f / terrain_density_scale;
@@ -1219,8 +1463,54 @@ struct ChunkGenerator
                 return tile->obstruction_level < 127;
             });
 
+        // extract cuts from HM
+        std::vector<glm::vec3> cut_verts;
+        std::map<uint32_t, uint32_t> hm_to_cut_verts;
+        std::set<std::tuple<uint32_t, uint32_t>> cut_edges;
+        std::set<mg::Triangle> cut_tris;
+
+        for (const auto& hm_tri : hm_tris)
+        {
+            if ((hm_tri.flags & HMTF_CUT) == 0)
+                continue;
+
+            auto tri = hm_tri.tri;
+            for (int i = 0; i < 3; ++i)
+            {
+                uint32_t v_idx = tri[i];
+                auto it = hm_to_cut_verts.find(v_idx);
+                if (it == hm_to_cut_verts.end())
+                {
+                    uint32_t new_idx = static_cast<uint32_t>(cut_verts.size());
+                    cut_verts.emplace_back(hm_verts[v_idx]);
+                    hm_to_cut_verts[v_idx] = new_idx;
+                    tri[i] = new_idx;
+                }
+                else
+                {
+                    tri[i] = it->second;
+                }
+            }
+
+            const auto& v = tri.verts;
+            for (int i = 0; i < 3; ++i)
+            {
+                size_t v0 = v[i];
+                size_t v1 = v[(i + 1) % 3];
+                if (v0 > v1)
+                    std::swap(v0, v1);
+                cut_edges.emplace(v0, v1);
+            }
+
+            // add sorted tri to set
+            tri.Sort();
+            cut_tris.insert(tri);
+        }
+
+        auto terrain_points_offset = cut_verts.size();
+
         std::vector<tpp::Delaunay::Point> del_points;
-        for (const auto& p : hm_verts)
+        for (const auto& p : cut_verts)
         {
             del_points.emplace_back(p.x, p.y);
         }
@@ -1244,27 +1534,7 @@ struct ChunkGenerator
         segments.push_back(static_cast<int>(terrain_points_offset + 3));
         segments.push_back(static_cast<int>(terrain_points_offset + 0));
 
-        // extract edges from tris
-        std::set<std::tuple<uint32_t, uint32_t>> mesh_edges;
-        std::set<mg::Triangle> mesh_tris_set;
-        for (auto tri : hm_tris)
-        {
-            const auto& v = tri.verts;
-            for (int i = 0; i < 3; ++i)
-            {
-                size_t v0 = v[i];
-                size_t v1 = v[(i + 1) % 3];
-                if (v0 > v1)
-                    std::swap(v0, v1);
-                mesh_edges.emplace(v0, v1);
-            }
-
-            // add sorted tri to set
-            tri.Sort();
-            mesh_tris_set.insert(tri);
-        }
-
-        for (const auto& [v0, v1] : mesh_edges)
+        for (const auto& [v0, v1] : cut_edges)
         {
             segments.push_back(static_cast<int>(v0));
             segments.push_back(static_cast<int>(v1));
@@ -1300,7 +1570,7 @@ struct ChunkGenerator
             {
                 if (v[i] < static_cast<int>(terrain_points_offset))
                 {
-                    vert_pos[i] = hm_verts[v[i]];
+                    vert_pos[i] = cut_verts[v[i]];
                 }
                 else
                 {
@@ -1322,7 +1592,7 @@ struct ChunkGenerator
             mg::Triangle tri_check(v[0], v[1], v[2]);
             tri_check.Sort();
 
-            if (mesh_tris_set.contains(tri_check))
+            if (cut_tris.contains(tri_check))
             {
                 continue; // skip heightmesh triangles
             }

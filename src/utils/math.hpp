@@ -98,3 +98,15 @@ inline bool Turn(float& angle, float target, float step)
     angle = glm::mod(angle + glm::sign(diff) * step, glm::two_pi<float>());
     return false;
 }
+
+inline double DistancePointToLine(const glm::dvec3& point, const glm::dvec3& start, const glm::dvec3& end)
+{
+    auto line = end - start;
+    auto to_point = point - start;
+
+    double t = glm::dot(to_point, line) / glm::dot(line, line);
+
+    glm::dvec3 projection = start + t * line;
+
+    return glm::length(point - projection);
+}

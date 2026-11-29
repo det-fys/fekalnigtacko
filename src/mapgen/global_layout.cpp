@@ -20,9 +20,9 @@
 
 #include <glm/gtx/norm.hpp>
 
-mg::GlobalLayoutGenerator::GlobalLayoutGenerator() {}
+mg::global::GlobalLayoutGenerator::GlobalLayoutGenerator() {}
 
-void mg::GlobalLayoutGenerator::Setup(const MapConfig& cfg)
+void mg::global::GlobalLayoutGenerator::Setup(const MapConfig& cfg)
 {
     cfg_ = cfg;
     global_ = std::make_shared<GlobalLayout>();
@@ -30,7 +30,7 @@ void mg::GlobalLayoutGenerator::Setup(const MapConfig& cfg)
     InitGlobalLayout();
 }
 
-void mg::GlobalLayoutGenerator::Generate()
+void mg::global::GlobalLayoutGenerator::Generate()
 {
     GenerateHeightmap();
 
@@ -43,7 +43,7 @@ void mg::GlobalLayoutGenerator::Generate()
     GenerateRoads();
 }
 
-void mg::GlobalLayoutGenerator::InitGlobalLayout()
+void mg::global::GlobalLayoutGenerator::InitGlobalLayout()
 {
     // generate subseeds
     rng_.seed(cfg_.seed);
@@ -80,7 +80,7 @@ static float GetHeightFalloff(float x, float y, float world_size)
     return 1.0f - MySmoothstep(half_world_size - shore_d, half_world_size - border_d, dist);
 }
 
-void mg::GlobalLayoutGenerator::GenerateHeightmap()
+void mg::global::GlobalLayoutGenerator::GenerateHeightmap()
 {
     FastNoiseLite noise;
     noise.SetSeed(global_->heightmap_seed);
@@ -141,7 +141,7 @@ static std::pair<uint32_t, uint32_t> MakeEdgeKey(uint32_t a, uint32_t b)
     return {a, b};
 }
 
-void mg::GlobalLayoutGenerator::GenerateLandGraph()
+void mg::global::GlobalLayoutGenerator::GenerateLandGraph()
 {
     std::vector<tpp::Delaunay::Point> points;
 
@@ -192,7 +192,7 @@ void mg::GlobalLayoutGenerator::GenerateLandGraph()
     }
 }
 
-void mg::GlobalLayoutGenerator::GenerateLandPolys()
+void mg::global::GlobalLayoutGenerator::GenerateLandPolys()
 {
     auto& global = *global_;
 
@@ -373,7 +373,7 @@ void mg::GlobalLayoutGenerator::GenerateLandPolys()
     }
 }
 
-void mg::GlobalLayoutGenerator::RemoveUselessRegionVerticesAndEdges()
+void mg::global::GlobalLayoutGenerator::RemoveUselessRegionVerticesAndEdges()
 {
     auto& global = *global_;
 
@@ -439,7 +439,7 @@ void mg::GlobalLayoutGenerator::RemoveUselessRegionVerticesAndEdges()
     global.land_edges = std::move(active_edges);
 }
 
-void mg::GlobalLayoutGenerator::GenerateLandVertexEdgeInfo()
+void mg::global::GlobalLayoutGenerator::GenerateLandVertexEdgeInfo()
 {
     auto& global = *global_;
 
@@ -459,7 +459,7 @@ void mg::GlobalLayoutGenerator::GenerateLandVertexEdgeInfo()
     }
 }
 
-void mg::GlobalLayoutGenerator::GenerateCities()
+void mg::global::GlobalLayoutGenerator::GenerateCities()
 {
     float radius = 70000.0f;
     float population = 100000.0f;
@@ -605,7 +605,7 @@ static std::set<std::pair<uint32_t, uint32_t>> GetRelativeNeighborhoodEdges(
     return rng_edges;
 }
 
-static void LandAStar(const mg::GlobalLayout& global, uint32_t start_vertex_idx, uint32_t goal_vertex_idx,
+static void LandAStar(const mg::global::GlobalLayout& global, uint32_t start_vertex_idx, uint32_t goal_vertex_idx,
                       std::vector<uint32_t>& out_path)
 {
     out_path.clear();
@@ -691,7 +691,7 @@ static void LandAStar(const mg::GlobalLayout& global, uint32_t start_vertex_idx,
     }
 }
 
-static void GenerateRoadsLevel(mg::GlobalLayout& global, float min_population, float traffic_score_mult,
+static void GenerateRoadsLevel(mg::global::GlobalLayout& global, float min_population, float traffic_score_mult,
                                bool use_relative_neighborhood, float max_edge_length = 250000.0f)
 {
     // determine which cities should be connected
@@ -836,7 +836,7 @@ static void GenerateRoadsLevel(mg::GlobalLayout& global, float min_population, f
     }
 }
 
-void mg::GlobalLayoutGenerator::GenerateRoads()
+void mg::global::GlobalLayoutGenerator::GenerateRoads()
 {
     
     float traffic_score_mult = 0.00015f;

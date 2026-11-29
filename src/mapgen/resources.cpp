@@ -513,6 +513,27 @@ static mg::StaticObjectModel LoadStaticObjectModel(const mg::ResourceSet& res, C
     return obj_model;
 }
 
+static mg::AreaType LoadAreaType(const mg::ResourceSet& res, CmdLineStream& iss)
+{
+    mg::AreaType area_type{};
+    iss >> area_type.name;
+    std::string ground_material_name;
+    iss >> ground_material_name;
+    area_type.ground_material = GetMaterialRef(res, ground_material_name);
+
+    while (!iss.Eol())
+    {
+        std::string param;
+        iss >> param;
+        if (param == "+deforest")
+        {
+            area_type.deforest = true;
+        }
+    }
+
+    return area_type;
+}
+
 std::shared_ptr<mg::ResourceSet> mg::ResourceSet::LoadFromFile(const std::string& path)
 {
     auto res = std::make_shared<ResourceSet>();
@@ -543,6 +564,12 @@ std::shared_ptr<mg::ResourceSet> mg::ResourceSet::LoadFromFile(const std::string
             auto path = obj_model.path;
             auto id = res->models_.Add(name, std::move(obj_model));
             res->AddStaticModelDirEntry(path, id);
+        }
+        else if (command == "areatype")
+        {
+            auto area_type = LoadAreaType(*res, iss);
+            auto name = area_type.name;
+            res->area_types_.Add(name, std::move(area_type));
         }
         else
         {

@@ -40,6 +40,11 @@ public:
     virtual void SetSelected(bool selected) { selected_ = selected; }
     bool IsSelected() const { return selected_; }
 
+    bool IsEditable() const { return editable_; }
+
+    void SetEdited(bool edited);
+    bool IsEdited() const { return edited_; }
+
     virtual void SetTransform(const FarMatrix& trans) { trans_ = trans; }
     const FarMatrix& GetTransform() const { return trans_; }
 
@@ -47,6 +52,18 @@ public:
     virtual void Link(Object& other, bool link) {}
 
     virtual void Delete() {}
+
+    // edit mode
+    virtual void EditModeChanged(bool enabled) {}
+    virtual void EditHover(const glm::dvec3& start, const glm::dvec3& end) {}
+    virtual void EditMakeSelection(const glm::dvec3& start, const glm::dvec3& end, bool additive) {}
+    virtual void EditMakeSelection2D(const glm::dvec2& min, const glm::dvec2* max, bool additive) {}
+    virtual void EditSelectAll() {}
+    virtual const FarMatrix* EditGetSelectionMatrix() { return nullptr; }
+    virtual void EditApplySelectionTransform(const FarMatrix& delta) {}
+    virtual void EditClone(const FarMatrix& trans) {}
+    virtual void EditLink(bool link) {}
+    virtual void EditDelete() {}
 
     glm::dvec3 GetPosition() const { return trans_.position; }
     const AABB3& GetAABB() const { return aabb_; }
@@ -66,6 +83,8 @@ protected:
 
     static FarMatrix GetTranslationOnly(const FarMatrix& trans);
 
+    void SetEditable(bool editable) { editable_ = editable; }
+
 private:
     void DrawAABBOverlay(const DrawOverlayContext& ctx, uint32_t color, float width) const;
 
@@ -77,6 +96,8 @@ private:
     bool visible_ = false;
     bool hovered_ = false;
     bool selected_ = false;
+    bool editable_ = false;
+    bool edited_ = false;
 };
 
 } // namespace edit

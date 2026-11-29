@@ -54,7 +54,7 @@ void edit::Project::Draw(const gfx::DrawContext& ctx)
 {
     for (auto& obj : all_objs_)
     {
-        if (!ctx.frustum.IsSphereVisible({obj->GetPosition(), 5.0f}))
+        if (!ctx.frustum.IsAABBVisible(obj->GetAABB()))
             continue;
 
         obj->Draw(ctx);
@@ -88,7 +88,7 @@ void edit::Project::DrawOverlay(const DrawOverlayContext& ctx)
 {
     for (auto& obj : all_objs_)
     {
-        if (!ctx.viewport.GetFrustum().IsSphereVisible({obj->GetPosition(), 5.0f}))
+        if (!ctx.viewport.GetFrustum().IsAABBVisible(obj->GetAABB()))
             continue;
 
         obj->DrawOverlay(ctx);
@@ -146,6 +146,19 @@ edit::Waypoint* edit::Project::AddWaypoint(const glm::dvec2& pos)
     return AddWaypoint(GetNewObjectTransform(pos));
 }
 
+edit::Area* edit::Project::AddArea(const FarMatrix& trans)
+{
+    ClearSelection();
+    auto& area = areas_.emplace_back(*this, trans);
+    NewObjectAdded(area);
+    return &area;
+}
+
+edit::Area* edit::Project::AddArea(const glm::dvec2& pos)
+{
+    return AddArea(GetNewObjectTransform(pos));
+}
+
 edit::Waypoint* edit::Project::GetWaypoint(WaypointID id)
 {
     if (id == 0)
@@ -157,7 +170,16 @@ edit::Waypoint* edit::Project::GetWaypoint(WaypointID id)
 
 void edit::Project::SetHover(const glm::dvec3& start, const glm::dvec3& end)
 {
-    Object* hovered_obj = ObjectRaycast(start, end);
+    Object* hovered_obj = nullptr;
+
+    if (!edited_obj_)
+    {
+        hovered_obj = ObjectRaycast(start, end);
+    }
+    else
+    {
+        edited_obj_->EditHover(start, end);
+    }
 
     for (auto& obj : all_objs_)
     {
@@ -167,12 +189,24 @@ void edit::Project::SetHover(const glm::dvec3& start, const glm::dvec3& end)
 
 void edit::Project::MakeSelection(const glm::dvec3& start, const glm::dvec3& end, bool additive)
 {
+    if (edited_obj_)
+    {
+        edited_obj_->EditMakeSelection(start, end, additive);
+        return;
+    }
+
     auto obj = ObjectRaycast(start, end);
     SelectOrDeselect({&obj, static_cast<size_t>(obj ? 1 : 0)}, additive, true);
 }
 
 void edit::Project::MakeSelection2D(const glm::dvec2& min, const glm::dvec2* max, bool additive)
 {
+    if (edited_obj_)
+    {
+        edited_obj_->EditMakeSelection2D(min, max, additive);
+        return;
+    }
+
     if (!max)
     {
         MakeSelection(glm::dvec3(min, 1000.0), glm::dvec3(min, 1000.0), additive);
@@ -199,17 +233,33 @@ void edit::Project::MakeSelection2D(const glm::dvec2& min, const glm::dvec2* max
 
 void edit::Project::SelectAll()
 {
+    if (edited_obj_)
+    {
+        edited_obj_->EditSelectAll();
+        return;
+    }
+
     SelectOrDeselect(all_objs_, true, false);
 }
 
 bool edit::Project::HasSelection() const
 {
+    if (edited_obj_)
+    {
+        return edited_obj_->EditGetSelectionMatrix() != nullptr;
+    }
+
     return !selection_.empty();
 }
 
 const FarMatrix* edit::Project::GetSelectionMatrix() const
 {
-    if (!HasSelection())
+    if (edited_obj_)
+    {
+        return edited_obj_->EditGetSelectionMatrix();
+    }
+
+    if (selection_.empty())
         return nullptr;
 
     return &selection_.front().obj->GetTransform();
@@ -217,7 +267,13 @@ const FarMatrix* edit::Project::GetSelectionMatrix() const
 
 void edit::Project::ApplySelectionTransform(const FarMatrix& delta)
 {
-    if (!HasSelection())
+    if (edited_obj_)
+    {
+        edited_obj_->EditApplySelectionTransform(delta);
+        return;
+    }
+
+    if (selection_.empty())
         return;
 
     auto& first_entry = selection_.front();
@@ -238,7 +294,13 @@ void edit::Project::ApplySelectionTransform(const FarMatrix& delta)
 
 void edit::Project::CloneSelection(const FarMatrix& trans)
 {
-    if (!HasSelection())
+    if (edited_obj_)
+    {
+        edited_obj_->EditClone(trans);
+        return;
+    }
+
+    if (selection_.empty())
         return;
 
     // currently can only clone a single obj due to selection invalidation issues
@@ -252,6 +314,12 @@ void edit::Project::CloneSelection(const glm::dvec2& pos)
 
 void edit::Project::LinkSelection(bool link)
 {
+    if (edited_obj_)
+    {
+        edited_obj_->EditLink(link);
+        return;
+    }
+
     if (selection_.size() < 2)
         return;
 
@@ -260,6 +328,8 @@ void edit::Project::LinkSelection(bool link)
 
 void edit::Project::ClearSelection()
 {
+    SetEditedObject(nullptr);
+
     for (auto& entry : selection_)
     {
         entry.obj->SetSelected(false);
@@ -270,6 +340,12 @@ void edit::Project::ClearSelection()
 
 void edit::Project::DeleteSelection()
 {
+    if (edited_obj_)
+    {
+        edited_obj_->EditDelete();
+        return;
+    }
+
     // notify objects that they are being deleted
     for (auto obj : all_objs_)
     {
@@ -291,10 +367,32 @@ void edit::Project::DeleteSelection()
             ++it;
     }
 
+    // remove selected areas
+    areas_.erase(std::remove_if(areas_.begin(), areas_.end(), [](const Area& area) { return area.IsSelected(); }),
+                 areas_.end());
+
     // clear selection list
     selection_.clear();
 
     UpdateAllObjectsList();
+}
+
+void edit::Project::ToggleEditMode()
+{
+    if (edited_obj_)
+    {
+        SetEditedObject(nullptr);
+        return;
+    }
+
+    if (selection_.empty())
+        return;
+
+    auto obj = selection_.front().obj;
+    if (!obj->IsEditable())
+        return;
+
+    SetEditedObject(obj);
 }
 
 void edit::Project::InvalidateChunk(const glm::ivec2& chunk_pos)
@@ -332,6 +430,14 @@ mg::MapLayout edit::Project::GetMapLayout() const
         }
     }
 
+    // areas
+    for (const auto& area : areas_)
+    {
+        auto& mgarea = map.areas.emplace_back();
+        area.GetVertices(mgarea.verts);
+        mgarea.area_type_id = area.GetAreaTypeID();
+    }
+
     return map;
 }
 
@@ -343,10 +449,7 @@ void edit::Project::GetChunkParams(mg::ChunkParams& params)
     if (map_chunk)
     {
         // encode and decode to ensure the same quantization as when sending over net
-        auto new_chunk = mg::ReencodeMapLayoutChunk(chunk_layout_buffer_, *map_chunk, *mg_res_);
-
-        params.objs = std::move(new_chunk.objs);
-        params.jp = std::move(new_chunk.jp);
+        params.layout = mg::ReencodeMapLayoutChunk(chunk_layout_buffer_, *map_chunk, *mg_res_);
     }
 }
 
@@ -364,6 +467,7 @@ void edit::Project::SetMapLayout(const mg::MapLayout& map)
 {
     static_objs_.clear();
     waypoints_.clear();
+    areas_.clear();
 
     // OBJS
     for (const auto& obj : map.objs)
@@ -386,11 +490,21 @@ void edit::Project::SetMapLayout(const mg::MapLayout& map)
         wp.SetMeshID(node.mesh_id);
     }
 
+    // AREAS
+    for (const auto& area : map.areas)
+    {
+        auto& area_obj = areas_.emplace_back(*this, FarMatrix(1.0f));
+        area_obj.SetAreaTypeID(area.area_type_id);
+        area_obj.SetVertices(area.verts);
+    }
+
     UpdateAllObjectsList();
 }
 
 void edit::Project::Select(Object& obj)
 {
+    SetEditedObject(nullptr); // clear edit mode when selecting a new obj
+
     if (obj.IsSelected())
         return;
 
@@ -483,6 +597,11 @@ void edit::Project::UpdateAllObjectsList()
     {
         all_objs_.emplace_back(&obj);
     }
+
+    for (auto& obj : areas_)
+    {
+        all_objs_.emplace_back(&obj);
+    }
 }
 
 static bool LineVsAABB(const glm::dvec3& start, const glm::dvec3& end, const AABB3& aabb)
@@ -562,6 +681,19 @@ edit::Object* edit::Project::ObjectRaycast(const glm::dvec3& start, const glm::d
     }
 
     return nearest_obj;
+}
+
+void edit::Project::SetEditedObject(Object* obj)
+{
+    if (edited_obj_ == obj)
+        return;
+
+    edited_obj_ = obj;
+
+    for (auto& o : all_objs_)
+    {
+        o->SetEdited(o == obj);
+    }
 }
 
 void edit::Project::SetupChunks()

@@ -210,8 +210,7 @@ void game::view::WorldView::GetChunkParams(mg::ChunkParams& out_params)
 
     if (it != chunk_layouts_.end())
     {
-        out_params.objs = it->second.objs;
-        out_params.jp = it->second.jp;
+        out_params.layout = it->second;
         return;
     }
 }

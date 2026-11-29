@@ -19,6 +19,7 @@
 #include "mapgen/resources.hpp"
 #include "static_object.hpp"
 #include "waypoint.hpp"
+#include "area.hpp"
 #include "utils/allocnum.hpp"
 #include "mapgen/samplers.hpp"
 #include "chunk_manager_project.hpp"
@@ -66,6 +67,8 @@ public:
     void AddStaticObject(const glm::dvec2& pos, uint32_t model_id);
     Waypoint* AddWaypoint(const FarMatrix& trans);
     Waypoint* AddWaypoint(const glm::dvec2& pos);
+    Area* AddArea(const FarMatrix& trans);
+    Area* AddArea(const glm::dvec2& pos);
 
     Waypoint* GetWaypoint(WaypointID id);
 
@@ -82,6 +85,8 @@ public:
     void LinkSelection(bool link);
     void ClearSelection();
     void DeleteSelection();
+
+    void ToggleEditMode();
 
     // generation
     void InvalidateChunk(const glm::ivec2& chunk_pos);
@@ -111,6 +116,8 @@ private:
 
     Object* ObjectRaycast(const glm::dvec3& start, const glm::dvec3& end);
 
+    void SetEditedObject(Object* obj);
+
     // generation
     void SetupChunks();
     void UpdateChunks();
@@ -131,6 +138,7 @@ private:
     // object lists
     std::vector<StaticObject> static_objs_;
     std::map<WaypointID, Waypoint> waypoints_;
+    std::vector<Area> areas_;
     WaypointID last_waypoint_id_ = 0;
     std::vector<Object*> all_objs_; // pointers to all objects 4 ez iteration
     std::vector<Object*> temp_objs_; // temp list for selection & manipulation
@@ -138,6 +146,9 @@ private:
     // selection & manipulation
     std::vector<SelectionListEntry> selection_;
     ImGuizmo::OPERATION gizmo_operation_ = ImGuizmo::TRANSLATE;
+
+    // edit mode
+    Object* edited_obj_ = nullptr;
 
     // chunk generation
     mg::MapConfig map_config_;

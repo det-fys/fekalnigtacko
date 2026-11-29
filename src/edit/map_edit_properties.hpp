@@ -29,7 +29,7 @@ struct MapEditProperties
     bool draw_waypoints_overlay = true;
 
     // editor
-    bool snap_to_terrain_height = false;
+    bool snap_to_terrain_height = true;
     ImGuizmo::OPERATION gizmo_operation = ImGuizmo::TRANSLATE;
 };
 

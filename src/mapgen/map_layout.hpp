@@ -8,6 +8,7 @@
 #include "map_config.hpp"
 #include "resources.hpp"
 #include "utils/transform.hpp"
+#include "chunk_limits.hpp"
 
 namespace mg
 {
@@ -28,11 +29,18 @@ struct Node
     uint32_t GetPathContinuation(const ResourceSet& res, uint32_t from_node_id) const;
 };
 
+struct Area
+{
+    std::vector<glm::dvec3> verts;
+    uint32_t area_type_id = INVALID_RES_ID;
+};
+
 struct MapLayout
 {
     MapConfig cfg{};
     std::vector<StaticObject> objs;
     std::map<uint32_t, Node> nodes;
+    std::vector<Area> areas;
 };
 
 } // namespace mg

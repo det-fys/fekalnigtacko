@@ -8,7 +8,7 @@ edit::Object::Object(Project& project, const FarMatrix& trans) : project_(&proje
 
 void edit::Object::DrawOverlay(const DrawOverlayContext& ctx)
 {
-    if (IsSelected() || IsHovered())
+    if ((IsSelected() || IsHovered()) && !IsEdited())
     {
         uint32_t color = IsSelected() ? IM_COL32(255, 255, 0, 255) : IM_COL32(255, 255, 255, 128);
         float width = IsHovered() ? 3.0f : 1.5f;
@@ -23,6 +23,15 @@ void edit::Object::ShowProperties()
     {
         SetTransform(new_trans);
     }
+}
+
+void edit::Object::SetEdited(bool edited)
+{
+    if (edited_ == edited)
+        return;
+
+    edited_ = edited;
+    EditModeChanged(edited);
 }
 
 void edit::Object::InvalidateChunks(const AABB3& aabb) const

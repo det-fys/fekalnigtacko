@@ -87,6 +87,8 @@ void edit::MapViewport::Draw(ImDrawList& draw_list)
                                 IM_COL32(128, 128, 128, 255));
     }
 
+    project.DrawOverlay(DrawOverlayContext(*this, draw_list));
+
     // draw gizmo
     glm::vec3 snap = glm::vec3(0.1f);
     if (properties.gizmo_operation == ImGuizmo::ROTATE)
@@ -119,7 +121,7 @@ void edit::MapViewport::Draw(ImDrawList& draw_list)
         ImGuizmo::PopID();
     }
 
-    project.DrawOverlay(DrawOverlayContext(*this, draw_list));
+
 }
 
 void edit::MapViewport::ShowContextMenuContent()
@@ -163,6 +165,9 @@ void edit::MapViewport::ShowContextMenuContent()
 
         if (ContextMenuItem("Unlink", "X", ImGuiKey_X, project.HasSelection()))
             project.LinkSelection(false);
+
+        if (ContextMenuItem("Edit Mode", "V", ImGuiKey_V))
+            project.ToggleEditMode();
     }
 }
 
