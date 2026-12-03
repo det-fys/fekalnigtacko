@@ -1269,7 +1269,7 @@ void mg::ChunkGenerator::GenerateGrass()
         auto z_offset = glm::mix(0.0f, 0.1f, dist(rng));
         auto color_variation = glm::vec3(dist(rng), dist(rng), dist(rng)) * 0.1f + 0.95f;
 
-        if (tile->obstruction_level > 50 || tile->vegetation_type == VEGETATION_NONE)
+        if (tile->obstruction_level > 200 || tile->vegetation_type == VEGETATION_NONE)
             continue; // skip grass in forest or obstruction
 
         if (tile->vegetation_type == VEGETATION_FOREST)
@@ -1315,6 +1315,12 @@ void mg::ChunkGenerator::GenerateGrass()
             {
                 scale *= glm::mix(0.5f, 1.0f, density);
             }
+
+            if (tile->obstruction_level > 100)
+                scale *= 0.75f;
+            
+            if (tile->obstruction_level > 50)
+                scale *= 0.75f;
 
             keep_chance *= grass_keep_chance;
 
