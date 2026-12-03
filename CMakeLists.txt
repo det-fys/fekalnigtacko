@@ -105,6 +105,7 @@ set(COMMON_SOURCES
     "src/game/world.cpp"
     "src/mapgen/chunk_manager.cpp"
     "src/mapgen/chunk.cpp"
+    "src/mapgen/chunk_gen.cpp"
     "src/mapgen/common.cpp"
     "src/mapgen/global_layout.cpp"
     "src/mapgen/heightmesh.cpp"
