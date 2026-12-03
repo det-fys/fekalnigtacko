@@ -497,19 +497,21 @@ mg::TerrainColorSampler::TerrainColorSampler(uint32_t seed)
     detail_noise_.SetFractalOctaves(5);
 }
 
-glm::vec3 mg::TerrainColorSampler::Get(const glm::dvec2& pos, const ForestSample& forest, float sea_level) const
+glm::vec3 mg::TerrainColorSampler::Get(const glm::dvec2& pos, GroundType ground_type, float level) const
 {
-    if (sea_level < 10.0f)
+    switch (ground_type)
     {
-        return GetSandColor(pos, sea_level);
+    case GROUND_GRASS:
+        return GetGrassColor(pos);
+    case GROUND_FOREST:
+        return GetForestGroundColor(pos, level);
+    case GROUND_SAND:
+        return GetSandColor(pos, level);
+    case GROUND_FIELD:
+        return GetSandColor(pos, level); // TODO
+    default:
+        return glm::vec3(0.5f);
     }
-
-    if (forest.intensity > 0.3f)
-    {
-        return GetForestGroundColor(pos, forest);
-    }
-
-    return GetGrassColor(pos);
 }
 
 glm::vec3 mg::TerrainColorSampler::GetGrassColor(const glm::dvec2& pos) const
@@ -526,13 +528,13 @@ glm::vec3 mg::TerrainColorSampler::GetGrassColor(const glm::dvec2& pos) const
     return tint * mult;
 }
 
-glm::vec3 mg::TerrainColorSampler::GetForestGroundColor(const glm::dvec2& pos, const ForestSample& forest) const
+glm::vec3 mg::TerrainColorSampler::GetForestGroundColor(const glm::dvec2& pos, float level) const
 {
     constexpr glm::vec3 veg_col = glm::vec3(71, 145, 73) / 255.0f;
     constexpr glm::vec3 needle_col = glm::vec3(180, 119, 76) / 255.0f;
     constexpr glm::vec3 needle_col2 = glm::vec3(140, 129, 86) / 255.0f;
 
-    auto col = forest.intensity > 0.7f ? needle_col : veg_col;
+    auto col = level > 0.7f ? needle_col : veg_col;
     col = glm::mix(col, needle_col2, SampleNoiseNormalized(main_noise_, pos * 2.0 + 1000.0));
 
     auto t_detail = SampleNoiseNormalized(detail_noise_, pos * 10.0);

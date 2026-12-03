@@ -52,6 +52,8 @@ struct ChunkTile
     uint8_t obstruction_level = 0;
     uint8_t deforestation_level = 0;
     uint8_t forest_level = 0;
+    GroundType ground_type = GROUND_GRASS;
+    VegetationType vegetation_type = VEGETATION_GRASS;
     ChunkTileFlags flags = 0;
 };
 

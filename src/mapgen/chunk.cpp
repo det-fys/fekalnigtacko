@@ -184,6 +184,8 @@ struct HeightmeshTriangle
 {
     mg::Triangle tri{};
     HeightmeshTriangleFlags flags = HMTF_NONE;
+    GroundType ground_type = GROUND_GRASS;
+    VegetationType vegetation_type = VEGETATION_GRASS;
 };
 
 struct ChunkGenerator
@@ -688,8 +690,10 @@ struct ChunkGenerator
             if (area.area_type_id == INVALID_RES_ID)
                 continue;
 
-            //const auto& area_type = res.GetAreaTypes().GetByIndex(area.area_type_id);
-            const HeightmeshTriangleFlags hm_flags = HMTF_DEFOREST;
+            const auto& area_type = res.GetAreaTypes().GetByIndex(area.area_type_id);
+            const HeightmeshTriangleFlags hm_flags = (area_type.deforest ? HMTF_DEFOREST : 0);
+            const GroundType ground_type = area_type.ground_type;
+            const VegetationType vegetation_type = area_type.vegetation_type;
 
             area_verts.clear();
 
@@ -830,6 +834,8 @@ struct ChunkGenerator
                     hm_tri.tri[1] = base_idx + static_cast<uint32_t>(curr);
                     hm_tri.tri[2] = base_idx + static_cast<uint32_t>(next);
                     hm_tri.flags = hm_flags;
+                    hm_tri.ground_type = ground_type;
+                    hm_tri.vegetation_type = vegetation_type;
 
                     polygon.erase(polygon.begin() + i);
                     clipped = true;
@@ -849,6 +855,9 @@ struct ChunkGenerator
                 hm_tri.tri[1] = base_idx + static_cast<uint32_t>(polygon[1]);
                 hm_tri.tri[2] = base_idx + static_cast<uint32_t>(polygon[2]);
                 hm_tri.flags = hm_flags;
+                hm_tri.ground_type = ground_type;
+                hm_tri.vegetation_type = vegetation_type;
+
             }
 
         }
@@ -922,6 +931,7 @@ struct ChunkGenerator
         const glm::ivec2 grid_size(tiles_stride);
         const float eps = 1e-6f;
 
+        // TODO: make faster
         for (const auto& hm_tri : hm_tris)
         {
             std::array<glm::vec2, 3> pos_ts;
@@ -1002,6 +1012,9 @@ struct ChunkGenerator
                         {
                             tile.deforestation_level = 255;
                         }
+
+                        tile.ground_type = hm_tri.ground_type;
+                        tile.vegetation_type = hm_tri.vegetation_type;
                     }
                 }
             }
@@ -1157,7 +1170,17 @@ struct ChunkGenerator
                 tile.forest_level = static_cast<uint8_t>(forest.intensity * 255.0f);
                 if (tile.deforestation_level > 0)
                 {
-                    tile.forest_level = 0;
+                    tile.forest_level = glm::min(tile.forest_level, static_cast<uint8_t>(255 - tile.deforestation_level));
+                }
+
+                if (tile.forest_level > 77 && tile.ground_type == GROUND_GRASS)
+                {
+                    tile.ground_type = GROUND_FOREST;
+
+                    if (tile.forest_level > 200)
+                    {
+                        tile.vegetation_type = VEGETATION_FOREST;
+                    }
                 }
 
                 // TODO: store density/type
@@ -1356,13 +1379,6 @@ struct ChunkGenerator
                 return true;
             });
 
-        std::array<uint32_t, 5> grass_mesh_ids = {
-            res.GetMeshes().GetIndexByName("grass4"), res.GetMeshes().GetIndexByName("grass2"),
-            res.GetMeshes().GetIndexByName("grass3"), res.GetMeshes().GetIndexByName("grass1"),
-            res.GetMeshes().GetIndexByName("grass5")};
-
-        constexpr size_t grass_meshes_small = 3;
-
         std::mt19937 rng(grass_seed + params.coord.x * 73856093 + params.coord.y * 19349663);
         std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
@@ -1383,34 +1399,72 @@ struct ChunkGenerator
             auto z_offset = glm::mix(0.0f, 0.1f, dist(rng));
             auto color_variation = glm::vec3(dist(rng), dist(rng), dist(rng)) * 0.1f + 0.95f;
 
-            auto density = grass_sampler.GetDensity(pos);
-            auto keep_chance = glm::mix(0.1f, 1.0f, density);
-
-            if (tile->forest_level > 0)
-            {
-                // more grass around forests
-                auto forest_factor = static_cast<float>(tile->forest_level) / 255.0f;
-                forest_factor = glm::clamp(UnMix(0.0f, 0.1f, forest_factor), 0.0f, 1.0f);
-                keep_chance = glm::max(keep_chance, forest_factor * 2.0f);
-                scale *= glm::mix(1.0f, 2.0f, forest_factor);
-            }
-            else
-            {
-                scale *= glm::mix(0.5f, 1.0f, density);
-            }
-
-            keep_chance = glm::clamp(keep_chance, 0.0f, 1.0f) * (1.0f - grass_cull_chance);
-
-            // TODO: reduce density by noise & forest level etc
-
-            if (cull > keep_chance || tile->forest_level > 200 || tile->obstruction_level > 50)
+            if (tile->obstruction_level > 50 || tile->vegetation_type == VEGETATION_NONE)
                 continue; // skip grass in forest or obstruction
             
-            const bool allow_big = tile->obstruction_level == 0;
-            const auto mesh_idx_max = allow_big ? grass_mesh_ids.size() : grass_meshes_small;
-            auto mesh_idx = grass_mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_idx_max)];
+            if (tile->vegetation_type == VEGETATION_FOREST)
+                continue; // TODO: forest stuff
 
-            auto color = color_sampler.GetGrassColor(pos);
+            uint32_t mesh_idx = 0;
+            glm::vec3 color(0.0f);
+            bool align_field = false;
+            float keep_chance = 1.0f - grass_cull_chance;
+
+            if (cull > keep_chance)
+                continue;
+
+            if (tile->vegetation_type == VEGETATION_FIELD_WHEAT)
+            {
+                // TODO: make wheat meshes
+                std::array<uint32_t, 2> mesh_ids = {res.GetMeshes().GetIndexByName("grass1"),
+                                                    res.GetMeshes().GetIndexByName("grass5")};
+
+                mesh_idx = mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_ids.size())];
+            
+                scale *= 1.3f;
+                color = glm::vec3(1.0f, 0.85f, 0.5f);
+                align_field = true;
+            }
+            else // grass
+            {
+                if (tile->forest_level > 200)
+                    continue;
+
+                auto density = grass_sampler.GetDensity(pos);
+                auto grass_keep_chance = glm::mix(0.1f, 1.0f, density);
+
+                if (tile->forest_level > 0)
+                {
+                    // more grass around forests
+                    auto forest_factor = static_cast<float>(tile->forest_level) / 255.0f;
+                    forest_factor = glm::clamp(UnMix(0.0f, 0.1f, forest_factor), 0.0f, 1.0f);
+                    grass_keep_chance = glm::max(grass_keep_chance, forest_factor * 2.0f);
+                    scale *= glm::mix(1.0f, 2.0f, forest_factor);
+                }
+                else
+                {
+                    scale *= glm::mix(0.5f, 1.0f, density);
+                }
+
+                keep_chance *= grass_keep_chance;
+
+                if (cull > keep_chance)
+                    continue;
+
+                std::array<uint32_t, 5> mesh_ids = {
+                    res.GetMeshes().GetIndexByName("grass4"), res.GetMeshes().GetIndexByName("grass2"),
+                    res.GetMeshes().GetIndexByName("grass3"), res.GetMeshes().GetIndexByName("grass1"),
+                    res.GetMeshes().GetIndexByName("grass5")};
+
+                constexpr size_t meshes_small = 3;
+
+                const bool allow_big = tile->obstruction_level == 0;
+                const auto mesh_idx_max = allow_big ? mesh_ids.size() : meshes_small;
+                mesh_idx = mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_idx_max)];
+
+                color = color_sampler.GetGrassColor(pos);
+            }
+
             color *= grass_sampler.GetBrightness(pos);
             color *= color_variation;
             auto color_packed = glm::packUnorm4x8(glm::vec4(color, 1.0f));
@@ -1420,6 +1474,12 @@ struct ChunkGenerator
 
             FarTransform obj_trans{};
             obj_trans.position = glm::dvec3(pos, height);
+            if (align_field)
+            {
+                constexpr double spacing = 2.0;
+                obj_trans.position.x = glm::round(obj_trans.position.x / spacing) * spacing;
+                angle_z = (angle_z / glm::pi<float>() - 1.0f) * glm::radians(5.0f);
+            }
             obj_trans.rotation = glm::angleAxis(angle_z, glm::vec3(0.0f, 0.0f, 1.0f));
             obj_trans.scale = scale;
 
@@ -1645,14 +1705,15 @@ struct ChunkGenerator
 
     uint32_t GetTerrainColor(const glm::dvec2& pos) const
     {
-        auto tile = GetTileAtPos(pos);
+        const auto tile = GetTileAtPos(pos);
+        const auto ground_type = tile ? tile->ground_type : GROUND_GRASS;
+        const auto forest_level = tile ? static_cast<float>(tile->forest_level) / 255.0f : 0.0f;
 
-        mg::ForestSample forest{};
-        forest.intensity = tile ? static_cast<float>(tile->forest_level) / 255.0f : 0.0f;
+        // auto sea_level = tile ? tile->height : -100.0f;
 
-        auto sea_level = tile ? tile->height : -100.0f;
+        auto ground_type_level = ground_type == GROUND_FOREST ? forest_level : 0.0f;
 
-        auto color = color_sampler.Get(pos, forest, sea_level);
+        auto color = color_sampler.Get(pos, ground_type, ground_type_level);
         return glm::packUnorm4x8(glm::vec4(color, 1.0f));
     }
 

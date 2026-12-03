@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include "map_config.hpp"
+#include "resources.hpp"
 
 namespace mg
 {
@@ -61,10 +62,10 @@ class TerrainColorSampler
 public:
     TerrainColorSampler(uint32_t seed);
 
-    glm::vec3 Get(const glm::dvec2& pos, const ForestSample& forest, float sea_level) const;
+    glm::vec3 Get(const glm::dvec2& pos, GroundType ground_type, float level) const;
     glm::vec3 GetGrassColor(const glm::dvec2& pos) const;
-    glm::vec3 GetForestGroundColor(const glm::dvec2& pos, const ForestSample& forest) const;
-    glm::vec3 GetSandColor(const glm::dvec2& pos, float sea_level) const;
+    glm::vec3 GetForestGroundColor(const glm::dvec2& pos, float level) const;
+    glm::vec3 GetSandColor(const glm::dvec2& pos, float level) const;
 
 private:
     FastNoiseLite main_noise_;

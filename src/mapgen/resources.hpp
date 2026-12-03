@@ -129,11 +129,30 @@ struct StaticObjectModelDir
 };
 
 // area type
+
+enum GroundType : uint8_t
+{
+    GROUND_GRASS,
+    GROUND_FOREST,
+    GROUND_FIELD,
+    GROUND_SAND,
+};
+
+enum VegetationType : uint8_t
+{
+    VEGETATION_NONE,
+    VEGETATION_GRASS,
+    VEGETATION_FOREST,
+    VEGETATION_FIELD_WHEAT,  
+};
+
 struct AreaType
 {
     std::string name;
     TemplateMaterialRef ground_material{};
     bool deforest = false;
+    GroundType ground_type = GROUND_FIELD;
+    VegetationType vegetation_type = VEGETATION_FIELD_WHEAT;
 };
 
 // set
