@@ -199,11 +199,9 @@ void mg::ChunkGenerator::Generate()
     SetupLod();
     InitHeightmap();
     GenerateJunctionAndPathMeshes();
-    GenerateHeightmesh();
-    GenerateAreaHeightmeshes();
+    GenerateAreas();
     AppendObjects();
-    AppendObjectsHeightmeshes();
-    RasterizeHeightmesh();
+    RasterizeAreaMesh();
     SetupLevels();
     GenerateForest();
     GenerateGrass();
@@ -248,17 +246,16 @@ const mg::ChunkTile* mg::ChunkGenerator::GetTileAtPos(const glm::dvec2& pos) con
 void mg::ChunkGenerator::AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::TemplateMaterialRef material)
 {
     // smooth vertex normals
-    auto normal =
-        glm::normalize(glm::cross(raw_verts_[v1].pos - raw_verts_[v0].pos, raw_verts_[v2].pos - raw_verts_[v0].pos));
-    raw_verts_[v0].normal += normal;
-    raw_verts_[v1].normal += normal;
-    raw_verts_[v2].normal += normal;
+    auto normal = glm::normalize(glm::cross(verts_[v1].pos - verts_[v0].pos, verts_[v2].pos - verts_[v0].pos));
+    verts_[v0].normal += normal;
+    verts_[v1].normal += normal;
+    verts_[v2].normal += normal;
 
     // check if triangle is within chunk bounds
-    // heightmesh triangles always added for correct terrain triangulation and tiling
-    if (material.type != mg::TPL_MATERIAL_HEIGHTMESH)
+    // area triangles always added for correct terrain triangulation and tiling
+    if (material.type != mg::TPL_MATERIAL_AREA)
     {
-        auto centroid = (raw_verts_[v0].pos + raw_verts_[v1].pos + raw_verts_[v2].pos) / 3.0f;
+        auto centroid = (verts_[v0].pos + verts_[v1].pos + verts_[v2].pos) / 3.0f;
         if (!bounds_.Contains(chunk_center_ + glm::dvec2(centroid)))
         {
             return; // triangle outside chunk bounds
@@ -266,11 +263,11 @@ void mg::ChunkGenerator::AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::
     }
 
     // add triangle
-    auto& tri = raw_tris_.emplace_back();
+    auto& tri = (material.type == TPL_MATERIAL_AREA ? area_tris_ : tris_).emplace_back();
     tri.tri[0] = v0;
     tri.tri[1] = v1;
     tri.tri[2] = v2;
-    tri.material = material;
+    tri.mat_id = material.type == TPL_MATERIAL_TERRAIN ? TERRAIN_MAT_ID : material.id;
 }
 
 void mg::ChunkGenerator::AddMesh(const FarMatrix& matrix, uint32_t mesh_id, uint32_t color, float offset_intensity)
@@ -279,10 +276,10 @@ void mg::ChunkGenerator::AddMesh(const FarMatrix& matrix, uint32_t mesh_id, uint
 
     auto& mesh = res_.GetMeshes().GetByIndex(mesh_id);
 
-    auto base_vertex = static_cast<uint32_t>(raw_verts_.size());
+    auto base_vertex = static_cast<uint32_t>(verts_.size());
     for (const auto& mesh_vert : mesh.verts)
     {
-        auto& vert = raw_verts_.emplace_back();
+        auto& vert = verts_.emplace_back();
         vert.pos = glm::vec3(local_matrix * glm::vec4(mesh_vert.pos, 1.0f));
         vert.normal = glm::vec3(local_matrix * glm::vec4(mesh_vert.normal, 0.0f));
         vert.uv = mesh_vert.uv;
@@ -404,11 +401,11 @@ void mg::ChunkGenerator::GenerateJunctionMesh(const Junction& junction, Junction
         temp_paths_[i].SetPoints(params_.layout.jp.GetPathPoints(junction_link.path_id));
     }
 
-    junction_gen.base_vertex = static_cast<uint32_t>(raw_verts_.size());
+    junction_gen.base_vertex = static_cast<uint32_t>(verts_.size());
 
     for (const auto& vert : mesh.verts)
     {
-        auto& chunk_vert = raw_verts_.emplace_back();
+        auto& chunk_vert = verts_.emplace_back();
         chunk_vert.uv = vert.uv;
         // chunk_vert.color = 0xFFFFFFFF; // TODO
         chunk_vert.normal = glm::vec3(0.0f);
@@ -556,12 +553,12 @@ void mg::ChunkGenerator::LoadJunctionLinkProfileVertices(const Junction& junctio
 void mg::ChunkGenerator::InsertPathProfileVertices(const mg::TemplateProfile& profile, const SplinePath& spline,
                                                    double t, float uv_t, std::span<uint32_t> out_verts)
 {
-    auto base_vertex = static_cast<uint32_t>(raw_verts_.size());
-    raw_verts_.resize(base_vertex + profile.verts.size());
+    auto base_vertex = static_cast<uint32_t>(verts_.size());
+    verts_.resize(base_vertex + profile.verts.size());
     for (uint32_t i = 0; i < profile.verts.size(); ++i)
     {
         const auto& profile_vert = profile.verts[i];
-        auto& chunk_vert = raw_verts_[base_vertex + i];
+        auto& chunk_vert = verts_[base_vertex + i];
 
         auto far_pos = spline.DeformVertex(glm::dvec3(profile_vert.pos.x, t, profile_vert.pos.z));
         far_pos.z += height_sampler_.GetBump(far_pos);
@@ -579,15 +576,15 @@ void mg::ChunkGenerator::TriangulatePathSegment(const mg::TemplateProfile& profi
                                                 std::span<uint32_t> end_verts, bool is_final, float uv_t)
 {
     // copy vertices to be able to fix uvs
-    auto final_end_base = static_cast<uint32_t>(raw_verts_.size());
+    auto final_end_base = static_cast<uint32_t>(verts_.size());
     if (is_final)
     {
         for (uint32_t i = 0; i < profile.verts.size(); ++i)
         {
             const auto& profile_vert = profile.verts[i];
-            const auto& orig_vert = raw_verts_[end_verts[i]];
+            const auto& orig_vert = verts_[end_verts[i]];
 
-            raw_verts_.emplace_back(orig_vert);
+            verts_.emplace_back(orig_vert);
         }
     }
 
@@ -610,7 +607,7 @@ void mg::ChunkGenerator::TriangulatePathSegment(const mg::TemplateProfile& profi
 
                 const auto& start_profile_vert = profile.verts[start_edge.verts[j]];
                 // fix uv
-                raw_verts_[fixed_vert_idx].uv = start_profile_vert.uv + start_profile_vert.uv_advance * uv_t;
+                verts_[fixed_vert_idx].uv = start_profile_vert.uv + start_profile_vert.uv_advance * uv_t;
 
                 chunk_end_verts[j] = fixed_vert_idx;
             }
@@ -621,35 +618,7 @@ void mg::ChunkGenerator::TriangulatePathSegment(const mg::TemplateProfile& profi
     }
 }
 
-void mg::ChunkGenerator::GenerateHeightmesh()
-{
-    for (const auto& tri : raw_tris_)
-    {
-        if (tri.material.type != mg::TPL_MATERIAL_HEIGHTMESH)
-            continue; // not heightmesh
-
-        const auto& v0 = raw_verts_[tri.tri[0]];
-        const auto& v1 = raw_verts_[tri.tri[1]];
-        const auto& v2 = raw_verts_[tri.tri[2]];
-
-        HeightmeshTriangle hm_tri{};
-        for (uint32_t i = 0; i < 3; ++i)
-        {
-            auto& v = raw_verts_[tri.tri[i]];
-            if (v.hm_vertex_idx == INVALID_ID)
-            {
-                v.hm_vertex_idx = static_cast<uint32_t>(hm_verts_.size());
-                hm_verts_.emplace_back(v.pos);
-            }
-            hm_tri.tri[i] = v.hm_vertex_idx;
-        }
-
-        hm_tri.flags = HMTF_HEIGHT | HMTF_CUT | HMTF_OBSTRUCT;
-        hm_tris_.emplace_back(hm_tri);
-    }
-}
-
-void mg::ChunkGenerator::GenerateAreaHeightmeshes()
+void mg::ChunkGenerator::GenerateAreas()
 {
     std::vector<glm::dvec3> area_verts;
     std::vector<size_t> polygon;
@@ -659,10 +628,10 @@ void mg::ChunkGenerator::GenerateAreaHeightmeshes()
         if (area.area_type_id == INVALID_RES_ID)
             continue;
 
-        const auto& area_type = res_.GetAreaTypes().GetByIndex(area.area_type_id);
-        const HeightmeshTriangleFlags hm_flags = (area_type.deforest ? HMTF_DEFOREST : 0);
-        const GroundType ground_type = area_type.ground_type;
-        const VegetationType vegetation_type = area_type.vegetation_type;
+        //const auto& area_type = res_.GetAreaTypes().GetByIndex(area.area_type_id);
+        //const HeightmeshTriangleFlags hm_flags = (area_type.deforest ? HMTF_DEFOREST : 0);
+        //const GroundType ground_type = area_type.ground_type;
+        //const VegetationType vegetation_type = area_type.vegetation_type;
 
         area_verts.clear();
 
@@ -759,12 +728,12 @@ void mg::ChunkGenerator::GenerateAreaHeightmeshes()
             continue;
 
         const size_t max_index = static_cast<size_t>(~uint32_t{0});
-        if (hm_verts_.size() > max_index || area_verts.size() > max_index - hm_verts_.size())
+        if (verts_.size() > max_index || area_verts.size() > max_index - verts_.size())
             continue;
 
-        const uint32_t base_idx = static_cast<uint32_t>(hm_verts_.size());
+        const uint32_t base_idx = static_cast<uint32_t>(verts_.size());
         for (const auto& vert : area_verts)
-            hm_verts_.emplace_back(glm::vec3(vert - glm::dvec3(chunk_center_, 0.0)));
+            verts_.emplace_back(glm::vec3(vert - glm::dvec3(chunk_center_, 0.0)));
 
         auto point_in_or_on_triangle = [&area_verts, &cross](size_t p, size_t a, size_t b, size_t c) {
             return cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0;
@@ -798,13 +767,11 @@ void mg::ChunkGenerator::GenerateAreaHeightmeshes()
                 if (contains_vertex)
                     continue;
 
-                HeightmeshTriangle& hm_tri = hm_tris_.emplace_back();
-                hm_tri.tri[0] = base_idx + static_cast<uint32_t>(prev);
-                hm_tri.tri[1] = base_idx + static_cast<uint32_t>(curr);
-                hm_tri.tri[2] = base_idx + static_cast<uint32_t>(next);
-                hm_tri.flags = hm_flags;
-                hm_tri.ground_type = ground_type;
-                hm_tri.vegetation_type = vegetation_type;
+                auto& area_tri = area_tris_.emplace_back();
+                area_tri.tri[0] = base_idx + static_cast<uint32_t>(prev);
+                area_tri.tri[1] = base_idx + static_cast<uint32_t>(curr);
+                area_tri.tri[2] = base_idx + static_cast<uint32_t>(next);
+                area_tri.mat_id = area.area_type_id;
 
                 polygon.erase(polygon.begin() + i);
                 clipped = true;
@@ -819,13 +786,11 @@ void mg::ChunkGenerator::GenerateAreaHeightmeshes()
 
         if (polygon.size() == 3 && cross(polygon[0], polygon[1], polygon[2]) > 0.0)
         {
-            HeightmeshTriangle& hm_tri = hm_tris_.emplace_back();
-            hm_tri.tri[0] = base_idx + static_cast<uint32_t>(polygon[0]);
-            hm_tri.tri[1] = base_idx + static_cast<uint32_t>(polygon[1]);
-            hm_tri.tri[2] = base_idx + static_cast<uint32_t>(polygon[2]);
-            hm_tri.flags = hm_flags;
-            hm_tri.ground_type = ground_type;
-            hm_tri.vegetation_type = vegetation_type;
+            auto& area_tri = area_tris_.emplace_back();
+            area_tri.tri[0] = base_idx + static_cast<uint32_t>(polygon[0]);
+            area_tri.tri[1] = base_idx + static_cast<uint32_t>(polygon[1]);
+            area_tri.tri[2] = base_idx + static_cast<uint32_t>(polygon[2]);
+            area_tri.mat_id = area.area_type_id;
         }
     }
 }
@@ -834,6 +799,13 @@ void mg::ChunkGenerator::AppendObjects()
 {
     for (const auto& obj : params_.layout.objs)
     {
+        // base mesh
+        auto& obj_model = res_.GetModels().GetByIndex(obj.model_id);
+        if (obj_model.base_mesh_id != INVALID_RES_ID)
+        {
+            AddMesh(obj.trans, obj_model.base_mesh_id, 0xFFFFFFFF);
+        }
+
         if (!bounds_.Contains(obj.trans.position))
             continue; // not primary chunk for this obj
 
@@ -844,38 +816,7 @@ void mg::ChunkGenerator::AppendObjects()
     }
 }
 
-void mg::ChunkGenerator::AppendObjectsHeightmeshes()
-{
-    for (const auto& obj : params_.layout.objs)
-    {
-        const auto& mgmodel = res_.GetModels().GetByIndex(obj.model_id);
-
-        if (!mgmodel.heightmesh)
-            continue;
-
-        auto& verts = mgmodel.heightmesh->GetVerts();
-        auto& tris = mgmodel.heightmesh->GetTris();
-
-        uint32_t base_idx = static_cast<uint32_t>(hm_verts_.size());
-
-        for (const auto& vert : verts)
-        {
-            auto world_pos = obj.trans.TransformPoint(vert);
-            hm_verts_.emplace_back(world_pos - glm::dvec3(chunk_center_, 0.0));
-        }
-
-        for (const auto& tri : tris)
-        {
-            auto& hm_tri = hm_tris_.emplace_back();
-            hm_tri.tri[0] = base_idx + tri[0];
-            hm_tri.tri[1] = base_idx + tri[1];
-            hm_tri.tri[2] = base_idx + tri[2];
-            hm_tri.flags = HMTF_HEIGHT | HMTF_OBSTRUCT;
-        }
-    }
-}
-
-void mg::ChunkGenerator::RasterizeHeightmesh()
+void mg::ChunkGenerator::RasterizeAreaMesh()
 {
     struct TileUpdate
     {
@@ -891,14 +832,16 @@ void mg::ChunkGenerator::RasterizeHeightmesh()
     const float eps = 1e-6f;
 
     // TODO: make faster
-    for (const auto& hm_tri : hm_tris_)
+    for (const auto& area_tri : area_tris_)
     {
+        const auto& area_type = res_.GetAreaTypes().GetByIndex(area_tri.mat_id);
+
         std::array<glm::vec2, 3> pos_ts;
         AABB2 tri_aabb_ts;
 
         for (int i = 0; i < 3; ++i)
         {
-            glm::vec3 world_pos = hm_verts_[hm_tri.tri[i]];
+            const auto& world_pos = verts_[area_tri.tri[i]].pos;
             glm::vec2 tile_pos = (glm::vec2(world_pos) - local_tiles_aabb_.min) / tile_size;
             pos_ts[i] = tile_pos;
             tri_aabb_ts.AddPoint(tile_pos);
@@ -945,7 +888,12 @@ void mg::ChunkGenerator::RasterizeHeightmesh()
                 auto& tile = tiles_[y * tiles_stride_ + x];
                 auto& tile_update = tile_updates[y * tiles_stride_ + x];
 
-                if (inside)
+                if (!inside)
+                    continue;
+
+                const auto& flags = area_type.params.flags;
+
+                if (flags & AF_HEIGHT)
                 {
                     // Calculate normalized barycentric weights
                     float inv_area = 1.0f / std::abs(area2);
@@ -953,28 +901,25 @@ void mg::ChunkGenerator::RasterizeHeightmesh()
                     float w = e1 * inv_area; // weight for vert 0
                     float u = e2 * inv_area; // weight for vert 1
 
-                    float height = u * hm_verts_[hm_tri.tri[0]].z + w * hm_verts_[hm_tri.tri[1]].z +
-                                   v * hm_verts_[hm_tri.tri[2]].z;
+                    float height = u * verts_[area_tri.tri[0]].pos.z + w * verts_[area_tri.tri[1]].pos.z +
+                                    v * verts_[area_tri.tri[2]].pos.z;
 
-                    if (hm_tri.flags & HMTF_HEIGHT)
-                    {
-                        tile_update.override_height[0] += height;
-                        tile_update.override_height_weight[0] += 1.0f;
-                    }
-
-                    if (hm_tri.flags & HMTF_OBSTRUCT)
-                    {
-                        tile.obstruction_level = 255;
-                    }
-
-                    if (hm_tri.flags & HMTF_DEFOREST)
-                    {
-                        tile.deforestation_level = 255;
-                    }
-
-                    tile.ground_type = hm_tri.ground_type;
-                    tile.vegetation_type = hm_tri.vegetation_type;
+                    tile_update.override_height[0] += height;
+                    tile_update.override_height_weight[0] += 1.0f;
                 }
+
+                if (flags & AF_OBSTRUCT)
+                {
+                    tile.obstruction_level = 255;
+                }
+
+                if (flags & AF_DEFOREST)
+                {
+                    tile.deforestation_level = 255;
+                }
+
+                tile.ground_type = area_type.params.ground_type;
+                tile.vegetation_type = area_type.params.vegetation_type;
             }
         }
     }
@@ -1454,12 +1399,14 @@ void mg::ChunkGenerator::TriangulateTerrain()
     std::set<std::tuple<uint32_t, uint32_t>> cut_edges;
     std::set<mg::Triangle> cut_tris;
 
-    for (const auto& hm_tri : hm_tris_)
+    for (const auto& area_tri : area_tris_)
     {
-        if ((hm_tri.flags & HMTF_CUT) == 0)
+        const auto& area_type = res_.GetAreaTypes().GetByIndex(area_tri.mat_id);
+
+        if ((area_type.params.flags & AF_CUT) == 0)
             continue;
 
-        auto tri = hm_tri.tri;
+        auto tri = area_tri.tri;
         for (int i = 0; i < 3; ++i)
         {
             uint32_t v_idx = tri[i];
@@ -1467,7 +1414,7 @@ void mg::ChunkGenerator::TriangulateTerrain()
             if (it == hm_to_cut_verts.end())
             {
                 uint32_t new_idx = static_cast<uint32_t>(cut_verts.size());
-                cut_verts.emplace_back(hm_verts_[v_idx]);
+                cut_verts.emplace_back(verts_[v_idx].pos);
                 hm_to_cut_verts[v_idx] = new_idx;
                 tri[i] = new_idx;
             }
@@ -1590,8 +1537,8 @@ void mg::ChunkGenerator::TriangulateTerrain()
             continue;
         }
 
-        auto& tri = raw_tris_.emplace_back();
-        tri.material.type = mg::TPL_MATERIAL_TERRAIN;
+        auto& tri = tris_.emplace_back();
+        tri.mat_id = TERRAIN_MAT_ID;
 
         // push vertices
         for (int i = 0; i < 3; ++i)
@@ -1600,10 +1547,10 @@ void mg::ChunkGenerator::TriangulateTerrain()
 
             if (it == vertex_map.end())
             {
-                uint32_t new_idx = static_cast<uint32_t>(raw_verts_.size());
+                uint32_t new_idx = static_cast<uint32_t>(verts_.size());
 
                 auto pos = vert_pos[i];
-                auto& vert = raw_verts_.emplace_back();
+                auto& vert = verts_.emplace_back();
                 vert.pos = pos;
                 vert.uv = glm::vec2(pos) * 0.1f;
 
@@ -1623,7 +1570,7 @@ void mg::ChunkGenerator::TriangulateTerrain()
     // finalize normals
     for (const auto& [v_idx, c_idx] : vertex_map)
     {
-        auto& vert = raw_verts_[c_idx];
+        auto& vert = verts_[c_idx];
         vert.normal = glm::normalize(normals[v_idx]);
     }
 }
@@ -1635,30 +1582,27 @@ void mg::ChunkGenerator::GenerateOutputMesh()
     const float terrain_uv_scale = 0.1f;
 
     // set material for terrain triangles
-    for (auto& tri : raw_tris_)
+    for (auto& tri : tris_)
     {
-        if (tri.material.type == mg::TPL_MATERIAL_TERRAIN)
+        if (tri.mat_id == TERRAIN_MAT_ID)
         {
-            tri.material.id = terrain_material_id;
+            tri.mat_id = terrain_material_id;
         }
     }
 
     // sort by material for batching
-    std::sort(raw_tris_.begin(), raw_tris_.end(),
-              [](const RawMeshTriangle& a, const RawMeshTriangle& b) { return a.material.id < b.material.id; });
+    std::sort(tris_.begin(), tris_.end(),
+              [](const RawMeshTriangle& a, const RawMeshTriangle& b) { return a.mat_id < b.mat_id; });
 
     auto& chunk_mesh = chunk_.mesh;
 
-    for (const auto& tri : raw_tris_)
+    for (const auto& tri : tris_)
     {
-        if (tri.material.type == mg::TPL_MATERIAL_HEIGHTMESH)
-            continue; // dont export that
-
         // add surface range if material changed
-        if (chunk_mesh.surfaces.empty() || chunk_mesh.surfaces.back().material_id != tri.material.id)
+        if (chunk_mesh.surfaces.empty() || chunk_mesh.surfaces.back().material_id != tri.mat_id)
         {
             auto& surface = chunk_mesh.surfaces.emplace_back();
-            surface.material_id = tri.material.id;
+            surface.material_id = tri.mat_id;
             surface.tri_offset = static_cast<uint32_t>(chunk_mesh.tris.size());
             surface.tri_count = 1;
         }
@@ -1667,13 +1611,13 @@ void mg::ChunkGenerator::GenerateOutputMesh()
             ++chunk_mesh.surfaces.back().tri_count;
         }
 
-        const bool is_terrain = tri.material.type == mg::TPL_MATERIAL_TERRAIN;
+        const bool is_terrain = tri.mat_id == terrain_material_id;
 
         auto& out_tri = chunk_.mesh.tris.emplace_back();
 
         for (uint32_t i = 0; i < 3; ++i)
         {
-            auto& vert = raw_verts_[tri.tri[i]];
+            auto& vert = verts_[tri.tri[i]];
 
             // check if already in output
             if (vert.out_vertex_idx != INVALID_ID)

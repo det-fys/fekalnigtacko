@@ -9,7 +9,6 @@
 #include "utils/transform.hpp"
 #include "map_config.hpp"
 #include "defs.hpp"
-#include "heightmesh.hpp"
 #include "resources.hpp"
 #include "map_layout.hpp"
 #include "path_gen.hpp"

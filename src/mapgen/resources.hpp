@@ -12,7 +12,6 @@
 #include "assets/material.hpp"
 #include "assets/model.hpp"
 #include "defs.hpp"
-#include "heightmesh.hpp"
 
 namespace mg
 {
@@ -23,15 +22,19 @@ static constexpr uint32_t INVALID_RES_ID = 0xFFFFFFFF;
 
 enum TemplateMaterialType : uint8_t
 {
-    TPL_MATERIAL_NORMAL,     // custom material
-    TPL_MATERIAL_TERRAIN,    // uses local terrain material & color
-    TPL_MATERIAL_HEIGHTMESH, // generates heightmesh
+    TPL_MATERIAL_NORMAL,  // custom material
+    TPL_MATERIAL_TERRAIN, // uses local terrain material & color
+    TPL_MATERIAL_AREA,    // generates area mesh
 };
 
 struct TemplateMaterialRef
 {
     TemplateMaterialType type = TPL_MATERIAL_NORMAL;
-    uint16_t id = 0; // for TPL_MATERIAL_NORMAL
+    
+    // TPL_MATERIAL_NORMAL: material id
+    // TPL_MATERIAL_TERRAIN: ignored
+    // TPL_MATERIAL_AREA: area type id
+    uint16_t id = 0; 
 
     bool operator==(const TemplateMaterialRef& other) const { return type == other.type && id == other.id; }
 };
@@ -117,8 +120,8 @@ struct StaticObjectModel
     std::string name;
     std::string path;
     std::shared_ptr<const assets::Model> model;
-    std::shared_ptr<const HeightMesh> heightmesh;
-    uint32_t cross_mesh_id = 0xFFFFFFFF;
+    uint32_t base_mesh_id = INVALID_RES_ID;
+    uint32_t cross_mesh_id = INVALID_RES_ID;
 };
 
 // model directory
@@ -146,13 +149,29 @@ enum VegetationType : uint8_t
     VEGETATION_FIELD_WHEAT,  
 };
 
+using AreaFlags = uint8_t;
+enum AreaFlag : AreaFlags
+{
+    AF_NONE = 0,
+    AF_HEIGHT = 1,
+    AF_CUT = 2,
+    AF_DEFOREST = 4,
+    AF_OBSTRUCT = 8,
+};
+
+struct AreaParams
+{
+    GroundType ground_type = GROUND_GRASS;
+    VegetationType vegetation_type = VEGETATION_GRASS;
+    AreaFlags flags = AF_NONE;
+};
+
 struct AreaType
 {
     std::string name;
-    TemplateMaterialRef ground_material{};
-    bool deforest = false;
-    GroundType ground_type = GROUND_FIELD;
-    VegetationType vegetation_type = VEGETATION_FIELD_WHEAT;
+    //TemplateMaterialRef ground_material{};
+        
+    AreaParams params{};
 };
 
 // set

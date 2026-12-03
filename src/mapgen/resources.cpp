@@ -4,33 +4,34 @@
 
 #include "assets/asset_manager.hpp"
 
-std::shared_ptr<mg::ResourceSet> mg::ResourceSet::Load(const std::string& path)
+namespace
 {
-    return LoadFromFile("data/" + path + ".mg");
-}
 
-static mg::TemplateMaterialRef GetMaterialRef(const mg::ResourceSet& res, const std::string& name)
+using namespace mg;
+
+TemplateMaterialRef GetMaterialRef(const ResourceSet& res, const std::string& name)
 {
-    mg::TemplateMaterialRef ref{};
+    TemplateMaterialRef ref{};
     if (name == "terrain")
     {
-        ref.type = mg::TPL_MATERIAL_TERRAIN;
+        ref.type = TPL_MATERIAL_TERRAIN;
     }
-    else if (name == "heightmesh")
+    else if (name.starts_with("A_"))
     {
-        ref.type = mg::TPL_MATERIAL_HEIGHTMESH;
+        ref.type = TPL_MATERIAL_AREA;
+        ref.id = res.GetAreaTypes().GetIndexByName(name.substr(2));
     }
     else
     {
-        ref.type = mg::TPL_MATERIAL_NORMAL;
+        ref.type = TPL_MATERIAL_NORMAL;
         ref.id = res.GetMaterials().GetIndexByName(name);
     }
     return ref;
 }
 
-static mg::TemplateMaterial LoadMaterial(CmdLineStream& iss)
+TemplateMaterial LoadMaterial(CmdLineStream& iss)
 {
-    mg::TemplateMaterial material{};
+    TemplateMaterial material{};
     std::string col_mat_str;
     iss >> col_mat_str;
     material.col_material = collision::GetMaterialByName(col_mat_str);
@@ -41,9 +42,9 @@ static mg::TemplateMaterial LoadMaterial(CmdLineStream& iss)
     return material;
 }
 
-static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLineStream& iss)
+TemplateProfile LoadTemplateProfile(const ResourceSet& res, CmdLineStream& iss)
 {
-    mg::TemplateProfile profile;
+    TemplateProfile profile;
     iss >> profile.name;
 
     auto model = assets::AssetManager::GetInstance().Get<assets::Model>("tpl_" + profile.name);
@@ -55,7 +56,7 @@ static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLi
     struct Quad
     {
         std::array<uint32_t, 4> v{}; // 0: bot-left, 1: bot-right, 2: top-left, 3: top-right
-        mg::TemplateMaterialRef material{};
+        TemplateMaterialRef material{};
     };
 
     std::vector<Quad> quads;
@@ -154,7 +155,7 @@ static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLi
         {
             auto model_vert_idx = quad.v[i];
             auto model_vert_idx_next = quad.v[i + 2];
-            
+
             auto it = vert_map.find(model_vert_idx);
             if (it != vert_map.end())
             {
@@ -162,20 +163,20 @@ static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLi
                 continue;
             }
 
-            mg::TemplateProfileVertex profile_vert{};
+            TemplateProfileVertex profile_vert{};
             // pos
             profile_vert.pos = verts.positions[model_vert_idx];
             profile_vert.pos.y = 0.0f;
-            
+
             // normal
             profile_vert.normal = verts.normals[model_vert_idx];
-            
+
             // uv and calc advance
             profile_vert.uv = verts.uvs[model_vert_idx];
             auto pos_diff_y = verts.positions[model_vert_idx_next].y - verts.positions[model_vert_idx].y;
             auto uv_diff = verts.uvs[model_vert_idx_next] - profile_vert.uv;
             profile_vert.uv_advance = glm::abs(pos_diff_y) > 0.001f ? uv_diff / pos_diff_y : glm::vec2(0.0f, 0.0f);
-            
+
             // add to profile and map
             edge.verts[i] = static_cast<uint32_t>(profile.verts.size());
             profile.verts.push_back(profile_vert);
@@ -206,12 +207,12 @@ static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLi
             if ((glm::length(search_pos[0] - profile.verts[other_edge.verts[1]].pos) < 0.001f) &&
                 (glm::length(search_pos[1] - profile.verts[other_edge.verts[0]].pos) < 0.001f))
             {
-                mg::TemplateProfileEdge reversed_edge{};
+                TemplateProfileEdge reversed_edge{};
                 reversed_edge.verts[0] = other_edge.verts[1];
                 reversed_edge.verts[1] = other_edge.verts[0];
                 reversed_edge.material = other_edge.material;
                 profile.edges_reverse.push_back(reversed_edge);
-                
+
                 found = true;
                 break;
             }
@@ -226,9 +227,9 @@ static mg::TemplateProfile LoadTemplateProfile(const mg::ResourceSet& res, CmdLi
     return profile;
 }
 
-static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStream & iss)
+TemplateMesh LoadTemplateMesh(const ResourceSet& res, CmdLineStream& iss)
 {
-    mg::TemplateMesh mesh{};
+    TemplateMesh mesh{};
     iss >> mesh.name;
 
     auto model = assets::AssetManager::GetInstance().Get<assets::Model>("tpl_" + mesh.name);
@@ -240,20 +241,20 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
     // copy vertices
     for (uint32_t i = 0; i < verts.positions.size(); ++i)
     {
-        mg::TemplateMeshVertex tpl_vert{};
+        TemplateMeshVertex tpl_vert{};
         tpl_vert.pos = verts.positions[i];
         tpl_vert.normal = verts.normals[i];
         tpl_vert.uv = verts.uvs[i];
-        tpl_vert.link_weights = { 0.0f, 0.0f, 0.0f, 0.0f };
+        tpl_vert.link_weights = {0.0f, 0.0f, 0.0f, 0.0f};
         mesh.verts.push_back(tpl_vert);
     }
 
     struct Edge
     {
         std::array<uint32_t, 2> verts;
-        mg::TemplateMaterialRef material;
+        TemplateMaterialRef material;
 
-        Edge(uint32_t v0, uint32_t v1, const mg::TemplateMaterialRef& mat) : verts{v0, v1}, material(mat) 
+        Edge(uint32_t v0, uint32_t v1, const TemplateMaterialRef& mat) : verts{v0, v1}, material(mat)
         {
             if (verts[0] > verts[1])
             {
@@ -278,7 +279,7 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
         {
             const auto& tri = tris[surface.tri_offset + i];
             const auto& tv = tri.vertices;
-            mg::TemplateMeshTriangle tpl_tri{};
+            TemplateMeshTriangle tpl_tri{};
             tpl_tri.material = material;
             tpl_tri.tri[0] = tv[0];
             tpl_tri.tri[1] = tv[1];
@@ -301,7 +302,7 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
         if (!loc)
             break;
 
-        mg::TemplateMeshLink link{};
+        TemplateMeshLink link{};
 
         // TODO: get profile from model param
         link.profile_id = res.GetProfiles().GetIndexByName("road1");
@@ -337,7 +338,7 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
 
                 auto& m0 = mesh.verts[mesh_edge.verts[0]].pos;
                 auto& m1 = mesh.verts[mesh_edge.verts[1]].pos;
-                
+
                 glm::vec3 l0 = inv_loc_matrix * glm::vec4(m0, 1.0f);
                 glm::vec3 l1 = inv_loc_matrix * glm::vec4(m1, 1.0f);
 
@@ -374,7 +375,7 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
                 found = true;
                 break;
             }
-            
+
             if (!found)
             {
                 // no matching edge found
@@ -413,14 +414,14 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
         for (uint32_t i = 0; i < mesh.verts.size(); ++i)
         {
             auto& v = mesh.verts[i];
-            auto weights = model->GetVertexWeights(i);              
+            auto weights = model->GetVertexWeights(i);
 
             for (uint32_t i = 0; i < mesh.links.size(); ++i)
             {
                 auto wg_idx = weight_groups[i];
                 if (!wg_idx)
                     continue;
-            
+
                 float weight = weights[*wg_idx];
                 v.link_weights[i] = weight;
             }
@@ -477,9 +478,9 @@ static mg::TemplateMesh LoadTemplateMesh(const mg::ResourceSet& res, CmdLineStre
     return mesh;
 }
 
-static mg::StaticObjectModel LoadStaticObjectModel(const mg::ResourceSet& res, CmdLineStream& iss)
+StaticObjectModel LoadStaticObjectModel(const ResourceSet& res, CmdLineStream& iss)
 {
-    mg::StaticObjectModel obj_model{};
+    StaticObjectModel obj_model{};
     iss >> obj_model.name >> obj_model.path;
 
     auto model = assets::AssetManager::GetInstance().Get<assets::Model>(obj_model.name);
@@ -490,48 +491,104 @@ static mg::StaticObjectModel LoadStaticObjectModel(const mg::ResourceSet& res, C
 
     obj_model.model = model;
 
-    // HM
-    if (fs::FileExists("data/" + obj_model.name + ".hm"))
-    {
-        // load heightmesh
-        obj_model.heightmesh = assets::AssetManager::GetInstance().Get<mg::HeightMesh>(obj_model.name);
-    }
-
     std::string param;
     while (!iss.Eol())
     {
         iss >> param;
 
-        if (param == "+lodmesh")
+        if (param == "+basemesh")
+        {
+            std::string base_mesh_name;
+            iss >> base_mesh_name;
+            obj_model.base_mesh_id = res.GetMeshes().GetIndexByName(base_mesh_name);
+        }
+        else if (param == "+lodmesh")
         {
             std::string cross_mesh_name;
             iss >> cross_mesh_name;
             obj_model.cross_mesh_id = res.GetMeshes().GetIndexByName(cross_mesh_name);
         }
+
     }
 
     return obj_model;
 }
 
-static mg::AreaType LoadAreaType(const mg::ResourceSet& res, CmdLineStream& iss)
+GroundType ParseGroundType(const std::string& str)
 {
-    mg::AreaType area_type{};
+    if (str == "grass")
+        return GROUND_GRASS;
+    else if (str == "forest")
+        return GROUND_FOREST;
+    else if (str == "field")
+        return GROUND_FIELD;
+    else if (str == "sand")
+        return GROUND_SAND;
+    else
+        throw std::runtime_error("Unknown ground type: " + str);
+}
+
+VegetationType ParseVegetationType(const std::string& str)
+{
+    if (str == "none")
+        return VEGETATION_NONE;
+    else if (str == "grass")
+        return VEGETATION_GRASS;
+    else if (str == "forest")
+        return VEGETATION_FOREST;
+    else if (str == "field_wheat")
+        return VEGETATION_FIELD_WHEAT;
+    else
+        throw std::runtime_error("Unknown vegetation type: " + str);
+}
+
+AreaType LoadAreaType(const ResourceSet& res, CmdLineStream& iss)
+{
+    AreaType area_type{};
     iss >> area_type.name;
-    std::string ground_material_name;
-    iss >> ground_material_name;
-    area_type.ground_material = GetMaterialRef(res, ground_material_name);
 
     while (!iss.Eol())
     {
         std::string param;
         iss >> param;
-        if (param == "+deforest")
+        if (param == "+height")
         {
-            area_type.deforest = true;
+            area_type.params.flags |= AF_HEIGHT;
+        }
+        else if (param == "+cut")
+        {
+            area_type.params.flags |= AF_CUT;
+        }
+        else if (param == "+deforest")
+        {
+            area_type.params.flags |= AF_DEFOREST;
+        }
+        else if (param == "+obstruct")
+        {
+            area_type.params.flags |= AF_OBSTRUCT;
+        }
+        else if (param == "+ground")
+        {
+            std::string ground_type_str;
+            iss >> ground_type_str;
+            area_type.params.ground_type = ParseGroundType(ground_type_str);
+        }
+        else if (param == "+veg")
+        {
+            std::string vegetation_type_str;
+            iss >> vegetation_type_str;
+            area_type.params.vegetation_type = ParseVegetationType(vegetation_type_str);
         }
     }
 
     return area_type;
+}
+
+} // namespace
+
+std::shared_ptr<mg::ResourceSet> mg::ResourceSet::Load(const std::string& path)
+{
+    return LoadFromFile("data/" + path + ".mg");
 }
 
 std::shared_ptr<mg::ResourceSet> mg::ResourceSet::LoadFromFile(const std::string& path)
@@ -598,6 +655,6 @@ void mg::ResourceSet::AddStaticModelDirEntry(const std::string& path, uint32_t i
 
         std::string_view dir_name = remaining_path.substr(0, pos);
         remaining_path.remove_prefix(pos + 1);
-        current_dir = &current_dir->subdirs[std::string(dir_name)];        
+        current_dir = &current_dir->subdirs[std::string(dir_name)];
     }
 }

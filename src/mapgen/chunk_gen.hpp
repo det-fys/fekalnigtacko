@@ -19,32 +19,15 @@ struct RawMeshVertex
     glm::vec2 uv;
     uint32_t color = 0xFFFFFFFF;
 
-    uint32_t hm_vertex_idx = INVALID_ID;
     uint32_t out_vertex_idx = INVALID_ID;
 };
+
+constexpr uint32_t TERRAIN_MAT_ID = INVALID_RES_ID;
 
 struct RawMeshTriangle
 {
     mg::Triangle tri;
-    mg::TemplateMaterialRef material;
-};
-
-using HeightmeshTriangleFlags = uint8_t;
-enum HeightmeshTriangleFlag : HeightmeshTriangleFlags
-{
-    HMTF_NONE = 0,
-    HMTF_HEIGHT = 1,
-    HMTF_CUT = 2,
-    HMTF_DEFOREST = 4,
-    HMTF_OBSTRUCT = 8,
-};
-
-struct HeightmeshTriangle
-{
-    mg::Triangle tri{};
-    HeightmeshTriangleFlags flags = HMTF_NONE;
-    GroundType ground_type = GROUND_GRASS;
-    VegetationType vegetation_type = VEGETATION_GRASS;
+    uint32_t mat_id = TERRAIN_MAT_ID; // either material id or area type id
 };
 
 class ChunkGenerator
@@ -54,7 +37,6 @@ public:
     void Generate();
 
 private:
-
     // utils
     uint32_t GetTileIndexAtPos(const glm::dvec2& pos) const;
     ChunkTile* GetTileAtPos(const glm::dvec2& pos);
@@ -82,13 +64,11 @@ private:
     void TriangulatePathSegment(const mg::TemplateProfile& profile, std::span<uint32_t> start_verts,
                                 std::span<uint32_t> end_verts, bool is_final, float uv_t = 0.0f);
 
-    void GenerateHeightmesh();
-    void GenerateAreaHeightmeshes();
+    void GenerateAreas();
     
     void AppendObjects();
-    void AppendObjectsHeightmeshes();
     
-    void RasterizeHeightmesh();
+    void RasterizeAreaMesh();
     
     void SetupLevels();
     void GenerateForest();
@@ -134,13 +114,9 @@ private:
     std::array<SplinePath, 4> temp_paths_;
 
     // raw mesh - both visual/collision and heightmesh
-    std::vector<RawMeshVertex> raw_verts_;
-    std::vector<RawMeshTriangle> raw_tris_;
-
-    // heightmesh
-    std::vector<glm::vec3> hm_verts_;
-    std::vector<HeightmeshTriangle> hm_tris_;
-
+    std::vector<RawMeshVertex> verts_;
+    std::vector<RawMeshTriangle> tris_;
+    std::vector<RawMeshTriangle> area_tris_;
 };
 
 }
