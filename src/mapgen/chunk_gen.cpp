@@ -1252,6 +1252,19 @@ void mg::ChunkGenerator::GenerateGrass()
     std::mt19937 rng(grass_seed + params_.coord.x * 73856093 + params_.coord.y * 19349663);
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
+    std::array<uint32_t, 5> grass_mesh_ids = {
+        res_.GetMeshes().GetIndexByName("grass4"), res_.GetMeshes().GetIndexByName("grass2"),
+        res_.GetMeshes().GetIndexByName("grass3"), res_.GetMeshes().GetIndexByName("grass1"),
+        res_.GetMeshes().GetIndexByName("grass5")};
+
+    std::array<uint32_t, 2> wheat_mesh_ids = {res_.GetMeshes().GetIndexByName("wheat1"),
+                                              res_.GetMeshes().GetIndexByName("wheat2")};
+
+    std::array<uint32_t, 5> flower_mesh_ids = {
+        res_.GetMeshes().GetIndexByName("flower1"), res_.GetMeshes().GetIndexByName("flower2"),
+        res_.GetMeshes().GetIndexByName("flower3"), res_.GetMeshes().GetIndexByName("flower4"),
+        res_.GetMeshes().GetIndexByName("flower5")};
+
     for (const auto& pos : grass_positions)
     {
         if (!bounds_.Contains(pos))
@@ -1276,9 +1289,10 @@ void mg::ChunkGenerator::GenerateGrass()
             continue; // TODO: forest stuff
 
         uint32_t mesh_idx = 0;
-        glm::vec3 color(0.0f);
+        glm::vec3 color(1.0f);
         bool align_field = false;
         float keep_chance = 1.0f - grass_cull_chance_;
+        float scale_height_mult = 0.3f;
 
         if (cull > keep_chance)
             continue;
@@ -1286,13 +1300,10 @@ void mg::ChunkGenerator::GenerateGrass()
         if (tile->vegetation_type == VEGETATION_FIELD_WHEAT)
         {
             // TODO: make wheat meshes
-            std::array<uint32_t, 2> mesh_ids = {res_.GetMeshes().GetIndexByName("grass1"),
-                                                res_.GetMeshes().GetIndexByName("grass5")};
-
-            mesh_idx = mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_ids.size())];
+            mesh_idx = wheat_mesh_ids[static_cast<size_t>(mesh_idx_raw % wheat_mesh_ids.size())];
 
             scale *= 1.3f;
-            color = glm::vec3(1.0f, 0.85f, 0.5f);
+            color = glm::vec3(0.65f);
             align_field = true;
         }
         else // grass
@@ -1327,18 +1338,32 @@ void mg::ChunkGenerator::GenerateGrass()
             if (cull > keep_chance)
                 continue;
 
-            std::array<uint32_t, 5> mesh_ids = {
-                res_.GetMeshes().GetIndexByName("grass4"), res_.GetMeshes().GetIndexByName("grass2"),
-                res_.GetMeshes().GetIndexByName("grass3"), res_.GetMeshes().GetIndexByName("grass1"),
-                res_.GetMeshes().GetIndexByName("grass5")};
-
             constexpr size_t meshes_small = 3;
 
-            const bool allow_big = tile->obstruction_level == 0;
-            const auto mesh_idx_max = allow_big ? mesh_ids.size() : meshes_small;
-            mesh_idx = mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_idx_max)];
+            auto flower_chance = static_cast<uint32_t>(grass_sampler_.GetFlowerDensity(pos) * 100.0f);
 
-            color = color_sampler_.GetGrassColor(pos);
+            if (tile->forest_level > 0)
+            {
+                flower_chance /= 5;
+            }
+
+            const bool is_flower = (mesh_idx_raw % 100) < flower_chance;
+            if (is_flower)
+            {
+                auto flower_type = grass_sampler_.GetFlowerType(pos);
+                auto flower_mesh_idx = static_cast<uint32_t>(flower_type * static_cast<float>(flower_mesh_ids.size() * 2));
+                mesh_idx = flower_mesh_ids[static_cast<size_t>(flower_mesh_idx % flower_mesh_ids.size())];
+                scale = glm::min(scale * 0.7f, 1.2f);
+                scale_height_mult = 0.2f;
+            }
+            else
+            {
+                const bool allow_big = tile->obstruction_level == 0;
+                const auto mesh_idx_max = allow_big ? grass_mesh_ids.size() : meshes_small;
+                mesh_idx = grass_mesh_ids[static_cast<size_t>(mesh_idx_raw % mesh_idx_max)];
+                color = color_sampler_.GetGrassColor(pos);
+            }
+
         }
 
         color *= grass_sampler_.GetBrightness(pos);
@@ -1346,14 +1371,15 @@ void mg::ChunkGenerator::GenerateGrass()
         auto color_packed = glm::packUnorm4x8(glm::vec4(color, 1.0f));
 
         auto height = tile->height;
-        height -= 0.3f * scale + z_offset;
+        height -= scale_height_mult * scale + z_offset;
 
         FarTransform obj_trans{};
         obj_trans.position = glm::dvec3(pos, height);
         if (align_field)
         {
-            constexpr double spacing = 2.0;
+            constexpr double spacing = 1.5;
             obj_trans.position.x = glm::round(obj_trans.position.x / spacing) * spacing;
+            obj_trans.position.z -= 0.2;
             angle_z = (angle_z / glm::pi<float>() - 1.0f) * glm::radians(5.0f);
         }
         obj_trans.rotation = glm::angleAxis(angle_z, glm::vec3(0.0f, 0.0f, 1.0f));

@@ -574,6 +574,23 @@ mg::GrassSampler::GrassSampler(uint32_t seed)
         offset_noises_[i].SetFractalGain(0.7f);
         offset_noises_[i].SetFractalOctaves(3);
     }
+
+    flower_density_noise_.SetSeed(seed ^ 0xAAAA);
+    flower_density_noise_.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+    flower_density_noise_.SetFrequency(0.008f);
+    flower_density_noise_.SetFractalType(FastNoiseLite::FractalType_FBm);
+    flower_density_noise_.SetFractalLacunarity(2.0f);
+    //flower_density_noise_.SetFractalGain(0.7f);
+    flower_density_noise_.SetFractalOctaves(5);
+
+    flower_type_noise_.SetSeed(seed ^ 0x5555);
+    flower_type_noise_.SetNoiseType(FastNoiseLite::NoiseType_OpenSimplex2);
+    flower_type_noise_.SetFrequency(0.003f);
+    flower_type_noise_.SetFractalType(FastNoiseLite::FractalType_FBm);
+    flower_type_noise_.SetFractalLacunarity(2.0f);
+    //flower_type_noise_.SetFractalGain(0.7f);
+    flower_type_noise_.SetFractalOctaves(4);
+
 }
 
 float mg::GrassSampler::GetDensity(const glm::dvec2& pos) const
@@ -592,4 +609,14 @@ glm::vec2 mg::GrassSampler::GetOffset(const glm::dvec2& pos) const
 float mg::GrassSampler::GetBrightness(const glm::dvec2& pos) const
 {
     return glm::mix(0.7f, 1.4f, SampleNoiseNormalized(offset_noises_[0], pos * 1.5));
+}
+
+float mg::GrassSampler::GetFlowerDensity(const glm::dvec2& pos) const
+{
+    return glm::clamp(UnMix(0.5f, 1.0f, SampleNoiseNormalized(flower_density_noise_, pos)), 0.0f, 1.0f);
+}
+
+float mg::GrassSampler::GetFlowerType(const glm::dvec2& pos) const
+{
+    return SampleNoiseNormalized(flower_type_noise_, pos);
 }

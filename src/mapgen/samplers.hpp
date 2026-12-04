@@ -80,9 +80,13 @@ public:
     float GetDensity(const glm::dvec2& pos) const;
     glm::vec2 GetOffset(const glm::dvec2& pos) const;
     float GetBrightness(const glm::dvec2& pos) const;
+    float GetFlowerDensity(const glm::dvec2& pos) const;
+    float GetFlowerType(const glm::dvec2& pos) const;
 
 private:
     FastNoiseLite density_noise_;
+    FastNoiseLite flower_density_noise_;
+    FastNoiseLite flower_type_noise_;
 
     std::array<FastNoiseLite, 2> offset_noises_;
 
