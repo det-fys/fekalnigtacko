@@ -1,6 +1,5 @@
 #include "chunk_gen.hpp"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -194,8 +193,6 @@ mg::ChunkGenerator::ChunkGenerator(const mg::ResourceSet& res, const mg::ChunkPa
 
 void mg::ChunkGenerator::Generate()
 {
-    auto start_time = std::chrono::high_resolution_clock::now();
-
     SetupLod();
     InitHeightmap();
     GenerateJunctionAndPathMeshes();
@@ -207,11 +204,6 @@ void mg::ChunkGenerator::Generate()
     GenerateGrass();
     TriangulateTerrain();
     GenerateOutputMesh();
-
-    auto end_time = std::chrono::high_resolution_clock::now();
-
-    std::chrono::duration<double, std::milli> elapsed = end_time - start_time;
-    std::cout << "Chunk generation time: " << elapsed.count() << " ms" << std::endl;
 }
 
 uint32_t mg::ChunkGenerator::GetTileIndexAtPos(const glm::dvec2& pos) const
@@ -315,6 +307,8 @@ uint32_t mg::ChunkGenerator::GetTerrainColor(const glm::dvec2& pos) const
 
 void mg::ChunkGenerator::SetupLod()
 {
+    collision_only_ = params_.collision_only;
+
     gen_tree_objs_ = params_.lod <= 1;
     gen_tree_billboards_ = (params_.lod <= 3) && !collision_only_;
     gen_grass_ = (params_.lod <= 2) && !collision_only_;

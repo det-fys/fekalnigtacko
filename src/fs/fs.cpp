@@ -58,7 +58,7 @@ void fs::FileSystem::WriteFile(const std::string& virtual_path, std::string_view
     std::ofstream file(path, std::ios::binary);
     file.write(content.data(), content.size());
 
-    files_[path.lexically_relative(base_path_).generic_string()] = FileInfo{nullptr, path.string()};
+    files_[virtual_path] = FileInfo{nullptr, path.string()};
 }
 
 void fs::FileSystem::AddArchiveFromMemory(const std::string& content)

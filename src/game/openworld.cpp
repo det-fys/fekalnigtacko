@@ -53,6 +53,8 @@ CVAR(float, ow_npc_passenger_armed_chance, CV_NONE, 0.8f, 0.0f, 1.0f);
 CVAR(uint8_t, ow_legacy_map, CV_NONE, 0, 0, 1);
 CVAR(std::string, ow_map_layout, CV_NONE, "default", 0, 32);
 
+CVAR(uint8_t, ow_pregen, CV_NONE, 0, 0, 1);
+
 static const char* GetRandomCarModel()
 {
     struct CarModelEntry
@@ -154,6 +156,11 @@ std::string GetSpzText(size_t num)
 
 game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo(), GetOpenWorldInfo()), game_(game)
 {
+    if (ow_pregen.Get())
+    {
+        PregenerateAllChunks();
+    }
+
     // auto spawn = ow_legacy_map.Get() ? glm::vec3(100.0f, 100.0f, 1.0f) : glm::vec3(0.0f, 0.0f, 5.0f);
     auto spawn = glm::vec3(100.0f, 100.0f, 1.0f);
     SetSpawnPoint(GetTerrainPos(spawn));

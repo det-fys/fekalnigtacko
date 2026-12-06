@@ -155,6 +155,8 @@ public:
 
     void GetChunkParams(mg::ChunkParams& out_params);
 
+    void PregenerateAllChunks();
+
     virtual ~World() = default;
 
 protected:

@@ -17,6 +17,7 @@
 #include "mapgen/map_layout_file.hpp"
 #include "mapgen/map_layout_sync.hpp"
 #include "mapgen/graph_gen.hpp"
+#include "utils/hash.hpp"
 
 game::World::World(const collision::DynamicsWorldInfo& col_info, const WorldInfo& world_info)
     : DynamicsWorld(col_info), Scheduler(time_ms_), type_(world_info.type)
@@ -631,8 +632,22 @@ void game::World::GetChunkParams(mg::ChunkParams& params)
     if (map_chunk)
     {
         // encode and decode to ensure the same quantization as when sending over net
-        params.layout = mg::ReencodeMapLayoutChunk(proc_->chunk_layout_buffer, *map_chunk, *proc_->res);
+        auto& buf = proc_->chunk_layout_buffer;
+        params.layout = mg::ReencodeMapLayoutChunk(buf, *map_chunk, *proc_->res);
+        params.hash = FNV1a(buf.data(), buf.size()); // to detect layout changes from cache
     }
+    else
+    {
+        params.hash = FNV1a(nullptr, 0);
+    }
+}
+
+void game::World::PregenerateAllChunks()
+{
+    if (!proc_)
+        return;
+
+    proc_->chunk_manager.PregenerateAllChunks();
 }
 
 static void ApplyCrashDamage(collision::ObjectCallback& obj_cb, collision::ObjectCallback* other_obj_cb, float impulse,

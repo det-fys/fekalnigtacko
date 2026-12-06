@@ -70,12 +70,16 @@ public:
     ChunkState GetChunkState(const glm::ivec2& coord) const;
     std::tuple<glm::ivec2, glm::ivec2> GetLoadedChunkRange() const { return {min_chunk_, max_chunk_}; }
     
+    const std::shared_ptr<const ResourceSet>& GetResourceSet() const { return res_; }
     const MapConfig& GetMapConfig() const { return map_cfg_; }
 
     virtual ~ChunkManager() = default;
 
 protected:
     virtual void GetChunkParams(mg::ChunkParams& out_params) = 0;
+
+    virtual bool LoadCachedChunk(const mg::ChunkParams& params, mg::Chunk& mg_chunk) { return false; }
+    virtual void SaveCachedChunk(const mg::ChunkParams& params, const mg::Chunk& mg_chunk) {}
 
     virtual void OnChunkGenerated(const ChunkGenData& gen_data) {}
     virtual void OnChunkRemoved(const glm::ivec2& coord) {}
@@ -92,11 +96,12 @@ private:
     
     int64_t time_ = 0;
     int64_t timeout_ = 1;
-    WorkerThread worker_;
     std::future<ChunkGenData> future_chunk_;
     std::unordered_map<glm::ivec2, ChunkData> chunks_;
     glm::ivec2 min_chunk_{0};
     glm::ivec2 max_chunk_{0};
+
+    WorkerThread worker_;
 };
 
 } // namespace mg

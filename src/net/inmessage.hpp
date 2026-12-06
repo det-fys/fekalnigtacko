@@ -30,7 +30,7 @@ public:
         return ptr_ >= end_;
     }
 
-    bool Read(char* dest, size_t n)
+    bool Read(void* dest, size_t n)
     {
         if (!CheckAvail(n))
             return false;
@@ -150,6 +150,12 @@ public:
         return true;
     }
 
+    template <class T>
+    bool ReadBin(T& value)
+    {
+        return Read(&value, sizeof(T));
+    }
+
     bool Skip(size_t count)
     {
         if (!CheckAvail(count))
@@ -169,7 +175,6 @@ public:
         sub.end_ = ptr_;
         return true;
     }
-
 
 private:
     const char* ptr_;

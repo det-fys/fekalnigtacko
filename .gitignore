@@ -16,4 +16,5 @@ todo.txt
 /assets/game
 /assets/*.tsrp
 /assets/settings.dat
+/assets/save/
 imgui.ini

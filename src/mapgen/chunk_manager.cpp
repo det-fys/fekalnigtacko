@@ -1,4 +1,6 @@
 #include "chunk_manager.hpp"
+
+#include <chrono>
 #include <glm/gtx/norm.hpp>
 
 mg::ChunkManager::ChunkManager(std::shared_ptr<const ResourceSet> res, const MapConfig& map_cfg)
@@ -171,9 +173,30 @@ void mg::ChunkManager::ScheduleChunkUpdate(const glm::ivec2& coord, uint32_t lod
     params.lod = lod;
     GetChunkParams(params);
 
-    auto func = [res = res_, params = std::move(params)]() mutable {
-        auto mg_chunk = mg::GenerateChunk(*res, params);
-        auto gen_data = FinalizeChunk(*res, std::move(mg_chunk));
+    bool measure_time = true;
+
+    auto func = [this, params = std::move(params), measure_time]() mutable {
+        auto start_time = std::chrono::high_resolution_clock::now();
+
+        mg::Chunk mg_chunk{};
+        const bool loaded = LoadCachedChunk(params, mg_chunk);
+        if (!loaded)
+        {
+            mg_chunk = mg::GenerateChunk(*res_, params);
+            SaveCachedChunk(params, mg_chunk);
+        }
+
+        auto gen_data = FinalizeChunk(*res_, std::move(mg_chunk));
+
+        if (measure_time)
+        {
+            auto end_time = std::chrono::high_resolution_clock::now();
+            std::chrono::duration<double, std::milli> elapsed = end_time - start_time;
+            std::cout << "chunk " << (loaded ? "loaded" : "generated") << " in " << elapsed.count() << " ms ["
+                      << params.coord.x << "," << params.coord.y << "] (lod=" << params.lod << ", hash=" << params.hash
+                      << ")" << std::endl;
+        }
+
         return gen_data;
     };
 

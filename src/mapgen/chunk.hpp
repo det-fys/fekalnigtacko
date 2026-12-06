@@ -70,6 +70,7 @@ struct ChunkParams
     uint32_t lod = 0;
     bool collision_only = false;
     MapLayoutChunk layout{};
+    uint64_t hash = 0; // to detect changes from cache
 };
 
 struct ChunkOutputObject

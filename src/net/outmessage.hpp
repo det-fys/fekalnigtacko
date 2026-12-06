@@ -42,7 +42,7 @@ public:
         Write(static_cast<std::underlying_type_t<T>>(value));
     }
 
-    void Write(const char* str, size_t n)
+    void Write(const void* str, size_t n)
     {
         if (n == 0)
             return;
@@ -119,6 +119,12 @@ public:
         }
         p[i - 1] &= 0b01111111; // end mark
         Write(p, i);
+    }
+
+    template <class T>
+    void WriteBin(const T& value)
+    {
+        Write(&value, sizeof(T));
     }
 
 private:
