@@ -11,6 +11,7 @@
 #include "asset_manager.hpp"
 #include "material.hpp"
 #include "gfx/mesh_desc.hpp"
+#include "graph.hpp"
 
 namespace assets
 {
@@ -68,6 +69,7 @@ struct ModelDescriptor
     std::map<std::string, Transform> locations;
     std::vector<std::string> weight_groups;
     std::vector<float> vertex_weights;
+    std::map<std::string, Graph> graphs;
 };
 
 class Model : public Asset
@@ -99,6 +101,8 @@ public:
 
     std::optional<uint32_t> GetWeightGroupIndex(const std::string& name) const;
     std::span<const float> GetVertexWeights(uint32_t vertex_idx) const;
+
+    const Graph* GetGraph(const std::string& name) const;
     
 private:
     ModelVertexData vertices_;
@@ -123,6 +127,7 @@ private:
     std::vector<float> vertex_weights_;
     std::map<std::string, uint32_t> weight_groups_;
 
+    std::map<std::string, Graph> graphs_;
 };
 
 }

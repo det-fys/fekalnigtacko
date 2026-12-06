@@ -144,6 +144,11 @@ void VehiclePhysics::Update(float dt)
     UpdateWheels(dt);
 }
 
+void VehiclePhysics::SetVelocity(const glm::vec3& velocity)
+{
+    body_->setLinearVelocity(btVector3(velocity.x, velocity.y, velocity.z));
+}
+
 void VehiclePhysics::ApplyImpulse(const glm::vec3& impulse, const glm::dvec3& world_position)
 {
     body_->activate();

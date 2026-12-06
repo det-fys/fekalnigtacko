@@ -27,7 +27,7 @@ static constexpr size_t PATH_NEXT_WAYPOINTS = 16;
 
 game::NpcCharacter::NpcCharacter(World& world, const HumanCharacterTuning& tuning) : Super(world, tuning)
 {
-    roads_ = world_.GetMap()->GetGraph("roads");
+    roads_ = world_.GetRoadGraph();
 
     EnterThinkState(THINKSTATE_IDLE);
     EnterDriverThinkState(DRIVERSTATE_NONE);
@@ -347,15 +347,15 @@ void game::NpcCharacter::FindVehiclePathRoads(const glm::dvec3& position)
     while (path_.size() < PATH_NEXT_WAYPOINTS)
     {
         const auto& last = roads_->nodes[last_waypoint_idx_];
-        if (last.num_nbs == 0)
+        if (last.edges_count == 0)
         {
             throw std::runtime_error("dead end from waypoint: " + std::to_string(last_waypoint_idx_));
         }
         
-        size_t random_next_idx = rand() % last.num_nbs;
-        size_t nb_idx = roads_->nbs[last.nbs + random_next_idx];
-        path_.push_back(roads_->nodes[nb_idx].position);
-        last_waypoint_idx_ = nb_idx;
+        uint32_t random_next_idx = rand() % last.edges_count;
+        const auto& edge = roads_->edges[last.edges_start + random_next_idx];
+        path_.push_back(roads_->nodes[edge.node_idx].position);
+        last_waypoint_idx_ = edge.node_idx;
     }
 }
 
@@ -381,8 +381,11 @@ void game::NpcCharacter::FindVehiclePathToTarget(const glm::dvec3& position)
     path_.clear();
 
     //auto time_start = std::chrono::high_resolution_clock::now();
-    bool found = GetWorld().GetNavMeshSet()->GetVehicleNavMesh().FindPath(
-        position, target_pos, [this](const glm::vec3& waypoint) { path_.emplace_back(waypoint); });
+ 
+    auto navmesh_set = GetWorld().GetNavMeshSet();
+    bool found =
+        navmesh_set && navmesh_set->GetVehicleNavMesh().FindPath(
+                           position, target_pos, [this](const glm::vec3& waypoint) { path_.emplace_back(waypoint); });
     //auto time_end = std::chrono::high_resolution_clock::now();
 
     //std::cout << "pathfind: found: " << (found ? "yes" : "no") << ", waypoints: " << path_.size()

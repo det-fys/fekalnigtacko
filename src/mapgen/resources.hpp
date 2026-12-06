@@ -62,12 +62,20 @@ struct TemplateProfileEdge
     TemplateMaterialRef material;
 };
 
+struct TemplateProfileGraphLane
+{
+    glm::dvec3 pos{0.0f};
+    bool backward = false;
+    uint32_t opposite_idx = INVALID_ID; // index of the lane in the opposite direction
+};
+
 struct TemplateProfile
 {
     std::string name;
     std::vector<TemplateProfileVertex> verts;
     std::vector<TemplateProfileEdge> edges;
     std::vector<TemplateProfileEdge> edges_reverse;
+    std::vector<TemplateProfileGraphLane> graph_lanes;
 };
 
 // mesh
@@ -98,9 +106,16 @@ struct TemplateMeshLink
     glm::vec3 pos{0.0f};
     //std::vector<TemplateMeshLinkEdgeMapping> edge_mappings;
     std::vector<uint32_t> profile_vert_mappings; // profile vertex index -> mesh vertex index
+    std::vector<uint32_t> profile_node_mappings; // profile graph lane index -> mesh node index
     float margin = 0.0f;
     glm::mat4 start_matrix{1.0f};
     glm::mat4 end_matrix{1.0f};
+};
+
+struct TemplateMeshGraphNode
+{
+    assets::GraphNode node;
+    std::array<float, 4> link_weights;
 };
 
 struct TemplateMesh
@@ -111,6 +126,10 @@ struct TemplateMesh
     std::vector<TemplateMeshTriangle> tris;
 
     std::vector<TemplateMeshLink> links;
+
+    std::vector<TemplateMeshGraphNode> graph_nodes;
+    std::vector<assets::GraphEdge> graph_edges; // indices into graph_nodes
+
 };
 
 // model

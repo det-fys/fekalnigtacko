@@ -38,6 +38,8 @@ void game::Vehicle::Update()
 {
     Super::Update();
 
+    CheckUnderGround();
+
     root_.UpdateMatrix();
     
     flags_ = 0;
@@ -671,4 +673,18 @@ void game::Vehicle::RandomizeDeform()
     }
 
     SendDeformSyncMsg();
+}
+
+void game::Vehicle::CheckUnderGround()
+{
+    auto pos = root_.GetGlobalPosition();
+    if (pos.z > -10.0)
+        return;
+
+    pos.z = 20.0;
+    pos = GetWorld().GetTerrainPos(pos);
+    physics_->SetPosition(pos);
+    physics_->SetVelocity(glm::vec3(0.0f));
+    
+    std::cout << "Vehicle " << GetEntNum() << " is under ground, reseting pos..." << pos.x  << ", " << pos.y << ", " << pos.z << std::endl;
 }

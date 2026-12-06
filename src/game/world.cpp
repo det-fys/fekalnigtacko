@@ -16,6 +16,7 @@
 #include "utils/cvars.hpp"
 #include "mapgen/map_layout_file.hpp"
 #include "mapgen/map_layout_sync.hpp"
+#include "mapgen/graph_gen.hpp"
 
 game::World::World(const collision::DynamicsWorldInfo& col_info, const WorldInfo& world_info)
     : DynamicsWorld(col_info), Scheduler(time_ms_), type_(world_info.type)
@@ -206,6 +207,16 @@ const game::UseTarget* game::World::GetBestUseTarget(PlayerCharacter& character,
 
     GetBtBroadphase().aabbTest(min, max, cb);
     return cb.best_target;
+}
+
+const assets::Graph* game::World::GetRoadGraph() const
+{
+    if (proc_)
+    {
+        return &proc_->graph;
+    }
+
+    return map_->GetMap().GetGraph("roads");
 }
 
 bool game::World::TraceBullet(const glm::dvec3& start, const glm::dvec3& end, HumanCharacter* shooter,
@@ -659,15 +670,6 @@ void game::World::InitProcComponent(const WorldInfo& world_info)
     auto map = mg::LoadMapLayout("data/" + world_info.mapname + ".mapl", *res);
     proc_.emplace(res, std::move(map), *this);
 
-    // gen paths
-    mg::PathGenerator path_gen(*res);
-    std::cout << "generating paths..." << std::endl;
-    path_gen.Generate(proc_->map.nodes);
-
-    // chunkize map & paths
-    std::cout << "chunkizing map..." << std::endl;
-    proc_->chunkizer.Chunkize(*res, proc_->map, path_gen.GetPathSet());
-
     std::cout << "proc map loaded: " << world_info.mapname << std::endl;
 }
 
@@ -937,4 +939,24 @@ void game::World::UpdateChunks()
     chunk_manager.EndFrame();
 
     requested_areas.clear();
+}
+
+game::ProceduralWorldComponent::ProceduralWorldComponent(std::shared_ptr<const mg::ResourceSet> res,
+                                                         mg::MapLayout&& map, World& world)
+    : res(std::move(res)), map(std::move(map)), chunk_manager(this->res, this->map.cfg, world),
+      terrain_sampler(this->map.cfg)
+{
+    // gen paths
+    mg::PathGenerator path_gen(*this->res);
+    std::cout << "generating paths..." << std::endl;
+    path_gen.Generate(this->map.nodes);
+    const auto& jp = path_gen.GetPathSet();
+
+    // chunkize map & paths
+    std::cout << "chunkizing map..." << std::endl;
+    chunkizer.Chunkize(*this->res, this->map, jp);
+
+    // gen graph
+    std::cout << "generating graph..." << std::endl;
+    graph = mg::GenerateGraph(*this->res, jp);
 }

@@ -10,6 +10,7 @@
 #include "model.hpp"
 #include "utils/aabb.hpp"
 #include "gfx/light_cell.hpp"
+#include "graph.hpp"
 
 namespace assets
 {
@@ -63,19 +64,6 @@ struct Chunk
     gfx::LightCellCoordHash light_hash = 0;
 };
 
-struct MapGraphNode
-{
-    glm::dvec3 position = glm::vec3(0.0f);
-    size_t num_nbs = 0;
-    size_t nbs = 0;
-};
-
-struct MapGraph
-{
-    std::vector<MapGraphNode> nodes;
-    std::vector<size_t> nbs;
-};
-
 struct MapLocation
 {
     Transform transform;
@@ -94,7 +82,7 @@ public:
     int GetChunkIdx(int x, int y) const;
     float GetChunkSize() const { return chunk_size_; }
     const std::vector<MapStaticObject>& GetStaticObjects() const { return objs_; }
-    const MapGraph* GetGraph(const std::string& name) const;
+    const Graph* GetGraph(const std::string& name) const;
     std::span<const MapLocation> GetLocations(const std::string& name) const;
     void GetOverlappingChunks(const AABB3& aabb, std::vector<uint32_t>& chunk_idxs) const;
     const AABB3& GetAABB() const { return aabb_; }
@@ -107,7 +95,7 @@ private:
     std::map<ChunkCoord, int> chunk_map_;
     float chunk_size_ = 1.0f;
     std::vector<MapStaticObject> objs_;
-    std::map<std::string, MapGraph> graphs_;
+    std::map<std::string, Graph> graphs_;
     std::map<std::string, std::vector<MapLocation>> locations_;
 
     friend class MapLoader;

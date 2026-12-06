@@ -108,6 +108,8 @@ private:
     void Explode();
     void RandomizeDeform();
 
+    void CheckUnderGround();
+
 private:
     VehicleTuning tuning_;
     std::shared_ptr<const assets::VehicleModel> model_;

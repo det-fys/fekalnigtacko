@@ -392,14 +392,7 @@ void mg::ChunkGenerator::GenerateJunctionMesh(const Junction& junction, Junction
     }
 
     // init link splines
-    for (uint32_t i = 0; i < mesh.links.size(); ++i)
-    {
-        auto& junction_link = junction.links[i];
-        if (junction_link.path_id == INVALID_ID)
-            continue; // no path for this link
-        const auto& path = params_.layout.jp.paths[junction_link.path_id];
-        temp_paths_[i].SetPoints(params_.layout.jp.GetPathPoints(junction_link.path_id));
-    }
+    jp_gen_.InitJunction(res_, params_.layout.jp, junction);
 
     junction_gen.base_vertex = static_cast<uint32_t>(verts_.size());
 
@@ -410,7 +403,7 @@ void mg::ChunkGenerator::GenerateJunctionMesh(const Junction& junction, Junction
         // chunk_vert.color = 0xFFFFFFFF; // TODO
         chunk_vert.normal = glm::vec3(0.0f);
 
-        auto far_pos = DeformJunctionVertex(mesh, junction, vert.pos, vert.link_weights);
+        auto far_pos = jp_gen_.DeformJunctionVertex(mesh, junction, vert.pos, vert.link_weights);
         far_pos.z += height_sampler_.GetBump(far_pos);
 
         chunk_vert.pos = far_pos - glm::dvec3(chunk_center_, 0.0);
@@ -421,49 +414,6 @@ void mg::ChunkGenerator::GenerateJunctionMesh(const Junction& junction, Junction
         AddTriangle(junction_gen.base_vertex + tri.tri[0], junction_gen.base_vertex + tri.tri[1],
                     junction_gen.base_vertex + tri.tri[2], tri.material);
     }
-}
-
-glm::dvec3 mg::ChunkGenerator::DeformJunctionVertex(const mg::TemplateMesh& mesh, const Junction& junction,
-                                                    const glm::vec3& pos, std::span<const float> link_weights) const
-{
-    glm::dvec3 far_pos(0.0);
-    double total_w = 0.0;
-
-    for (uint32_t i = 0; i < mesh.links.size(); ++i)
-    {
-        auto& mesh_link = mesh.links[i];
-        auto& junction_link = junction.links[i];
-
-        if (junction_link.path_id == INVALID_ID)
-            continue; // no path for this link
-
-        glm::vec3 spline_pos;
-        if (!junction_link.path_from_end)
-        {
-            spline_pos = mesh_link.start_matrix * glm::vec4(pos, 1.0f);
-        }
-        else
-        {
-            spline_pos = mesh_link.end_matrix * glm::vec4(pos, 1.0f);
-            spline_pos.y += temp_paths_[i].GetTotalLength();
-        }
-
-        double w = link_weights[i];
-        far_pos += temp_paths_[i].DeformVertex(spline_pos) * w;
-        total_w += w;
-    }
-
-    if (total_w > 0.0)
-    {
-        far_pos /= total_w;
-    }
-    else
-    {
-        // default to junction position
-        far_pos = glm::dvec3(pos) + junction.pos;
-    }
-
-    return far_pos;
 }
 
 void mg::ChunkGenerator::GeneratePathMesh(uint32_t path_id)
@@ -487,8 +437,7 @@ void mg::ChunkGenerator::GeneratePathMesh(uint32_t path_id)
     std::span<uint32_t> start_verts(vertices.data(), verts_count);
     std::span<uint32_t> end_verts(vertices.data() + verts_count, verts_count);
 
-    auto& spline = temp_paths_[0];
-    spline.SetPoints(params_.layout.jp.GetPathPoints(path_id));
+    jp_gen_.InitPath(res_, params_.layout.jp, path_id);
 
     bool have_start_verts = false;
 
@@ -504,7 +453,7 @@ void mg::ChunkGenerator::GeneratePathMesh(uint32_t path_id)
     const auto start_margin = start_junction_mesh.links[start_endpoint.link_idx].margin;
     const auto start_t = start_margin + step_size;
     const auto end_margin = end_junction_mesh.links[end_endpoint.link_idx].margin;
-    const auto end_with_margin = spline.GetTotalLength() - end_margin;
+    const auto end_with_margin = jp_gen_.GetPathLength() - end_margin;
     const auto end_t = end_with_margin - min_step;
 
     for (double t = start_t; t < end_t; t += step_size)
@@ -512,11 +461,11 @@ void mg::ChunkGenerator::GeneratePathMesh(uint32_t path_id)
         bool have_end_verts = false;
 
         // check if this segment collides with the chunk
-        auto pos = spline.DeformVertex(glm::dvec3(0.0, t, 0.0));
+        auto pos = jp_gen_.DeformPathVertex(glm::vec3(0.0f), t);
         constexpr double margin = 10.0; // meters
         if (extended_bounds_.CollidesWith(AABBD2(pos - margin, pos + margin)))
         {
-            InsertPathProfileVertices(profile, spline, t, t - start_margin, end_verts);
+            InsertPathProfileVertices(profile, t, t - start_margin, end_verts);
             have_end_verts = true;
         }
 
@@ -550,8 +499,8 @@ void mg::ChunkGenerator::LoadJunctionLinkProfileVertices(const Junction& junctio
     }
 }
 
-void mg::ChunkGenerator::InsertPathProfileVertices(const mg::TemplateProfile& profile, const SplinePath& spline,
-                                                   double t, float uv_t, std::span<uint32_t> out_verts)
+void mg::ChunkGenerator::InsertPathProfileVertices(const mg::TemplateProfile& profile, double t, float uv_t,
+                                                   std::span<uint32_t> out_verts)
 {
     auto base_vertex = static_cast<uint32_t>(verts_.size());
     verts_.resize(base_vertex + profile.verts.size());
@@ -560,7 +509,7 @@ void mg::ChunkGenerator::InsertPathProfileVertices(const mg::TemplateProfile& pr
         const auto& profile_vert = profile.verts[i];
         auto& chunk_vert = verts_[base_vertex + i];
 
-        auto far_pos = spline.DeformVertex(glm::dvec3(profile_vert.pos.x, t, profile_vert.pos.z));
+        auto far_pos = jp_gen_.DeformPathVertex(profile_vert.pos, t);
         far_pos.z += height_sampler_.GetBump(far_pos);
 
         chunk_vert.pos = far_pos - glm::dvec3(chunk_center_, 0.0);

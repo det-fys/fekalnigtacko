@@ -92,7 +92,7 @@ private:
     // void VehicleThink();
 
 private:
-    const assets::MapGraph* roads_;
+    const assets::Graph* roads_;
 
     ThinkState think_state_ = THINKSTATE_IDLE;
     int64_t think_state_time_ = 0;

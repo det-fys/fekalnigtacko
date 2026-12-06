@@ -80,12 +80,9 @@ struct ProceduralWorldComponent
     ServerChunkManager chunk_manager;
     mg::TerrainHeightSampler terrain_sampler;
     std::vector<std::tuple<glm::dvec3, float>> requested_areas;
+    assets::Graph graph;
 
-    ProceduralWorldComponent(std::shared_ptr<const mg::ResourceSet> res, mg::MapLayout&& map, World& world)
-        : res(std::move(res)), map(std::move(map)), chunk_manager(this->res, this->map.cfg, world),
-          terrain_sampler(this->map.cfg)
-    {
-    }
+    ProceduralWorldComponent(std::shared_ptr<const mg::ResourceSet> res, mg::MapLayout&& map, World& world);
 };
 
 class World : public collision::DynamicsWorld, public net::MsgProducer, public net::LocalMsgProducer, public Scheduler
@@ -122,6 +119,7 @@ public:
 
     const assets::Map* GetMap() const { return map_ ? &map_->GetMap() : nullptr; }
     const std::string* GetMapName() const { return map_ ? &map_->GetName() : nullptr; }
+    const assets::Graph* GetRoadGraph() const;
     const assets::MapNavMeshSet* GetNavMeshSet() const { return map_ ? &map_->GetNavMeshSet() : nullptr; }
     const std::map<net::EntNum, std::unique_ptr<Entity>>& GetEntities() const { return ents_; }
     const int64_t& GetTime() const { return time_ms_; }

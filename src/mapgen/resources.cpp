@@ -224,7 +224,74 @@ TemplateProfile LoadTemplateProfile(const ResourceSet& res, CmdLineStream& iss)
         }
     }
 
+    // find graph lanes
+    auto graph = model->GetGraph("roads"); // TODO: allow multiple graphs
+    if (graph)
+    {
+        for (const auto& start_node : graph->nodes)
+        {
+            if (start_node.edges_count != 1)
+                continue;
+
+            const auto& end_node = graph->nodes[start_node.edges_start];
+
+            auto& lane = profile.graph_lanes.emplace_back();
+            lane.pos = start_node.position;
+            lane.pos.y = 0.0f;
+            lane.backward = start_node.position.y > end_node.position.y;
+        }
+
+        // find opposite lanes
+        for (uint32_t i = 0; i < profile.graph_lanes.size(); ++i)
+        {
+            auto& lane = profile.graph_lanes[i];
+            auto opposite_pos = glm::dvec3(-lane.pos.x, lane.pos.y, lane.pos.z); // mirror x
+            lane.opposite_idx = INVALID_ID;
+            for (uint32_t j = 0; j < profile.graph_lanes.size(); ++j)
+            {
+                if (i == j)
+                    continue;
+                auto& other_lane = profile.graph_lanes[j];
+                if (glm::length(opposite_pos - other_lane.pos) < 0.01f && lane.backward != other_lane.backward)
+                {
+                    lane.opposite_idx = j;
+                    break;
+                }
+            }
+        }
+    }
+    
     return profile;
+}
+
+void NormalizeWeights(std::span<float> link_weights)
+{
+    float sum = 0.0f;
+    for (float w : link_weights)
+        sum += w;
+    if (sum > 0.0f)
+    {
+        for (float& w : link_weights)
+            w /= sum;
+    }
+}
+
+uint32_t FindClosestLink(const glm::vec3& pos, const std::vector<TemplateMeshLink>& links)
+{
+    uint32_t closest_link = INVALID_ID;
+    float closest_dist2 = std::numeric_limits<float>::max();
+    for (uint32_t i = 0; i < links.size(); ++i)
+    {
+        const auto& link = links[i];
+        auto d = pos - link.pos;
+        float dist2 = glm::dot(d, d);
+        if (dist2 < closest_dist2)
+        {
+            closest_dist2 = dist2;
+            closest_link = i;
+        }
+    }
+    return closest_link;
 }
 
 TemplateMesh LoadTemplateMesh(const ResourceSet& res, CmdLineStream& iss)
@@ -291,6 +358,19 @@ TemplateMesh LoadTemplateMesh(const ResourceSet& res, CmdLineStream& iss)
             edges.insert(Edge(tv[1], tv[2], material));
             edges.insert(Edge(tv[2], tv[0], material));
         }
+    }
+
+    // copy graph
+    auto graph = model->GetGraph("roads"); // TODO: allow multiple graphs
+    if (graph)
+    {
+        mesh.graph_nodes.resize(graph->nodes.size());
+        for (uint32_t i = 0; i < graph->nodes.size(); ++i)
+        {
+            mesh.graph_nodes[i].node = graph->nodes[i];
+        }
+
+        mesh.graph_edges = graph->edges;
     }
 
     // process links
@@ -381,6 +461,32 @@ TemplateMesh LoadTemplateMesh(const ResourceSet& res, CmdLineStream& iss)
                 // no matching edge found
                 throw std::runtime_error("No matching edge found");
             }
+
+        }
+
+        // find matching graph nodes for profile lanes
+        for (uint32_t j = 0; j < profile.graph_lanes.size(); ++j)
+        {
+            auto& lane = profile.graph_lanes[j];
+            glm::dvec3 lane_pos = loc_matrix * glm::vec4(lane.pos, 1.0f);
+
+            bool found = false;
+
+            for (uint32_t m = 0; m < mesh.graph_nodes.size(); ++m)
+            {
+                auto& mesh_node = mesh.graph_nodes[m];
+                if (glm::length(lane_pos - mesh_node.node.position) < 0.01f)
+                {
+                    link.profile_node_mappings.push_back(m);
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                throw std::runtime_error("No matching graph node found for profile lane");
+            }
         }
 
         mesh.links.emplace_back(std::move(link));
@@ -425,54 +531,28 @@ TemplateMesh LoadTemplateMesh(const ResourceSet& res, CmdLineStream& iss)
                 float weight = weights[*wg_idx];
                 v.link_weights[i] = weight;
             }
+
+            NormalizeWeights(v.link_weights);
         }
     }
-    else
+    else if (!mesh.links.empty())
     {
         // no weight groups defined, use distance-based weights
         for (auto& v : mesh.verts)
         {
-            if (mesh.links.empty())
-                continue;
-
-            uint32_t closest_link = 0;
-            float closest_dist2 = std::numeric_limits<float>::max();
-
-            for (uint32_t i = 0; i < mesh.links.size(); ++i)
-            {
-                // const auto& link = mesh.links[i];
-                // auto lpos = link.start_matrix * glm::vec4(v.pos, 1.0f);
-                // float weight = 1.0f - glm::clamp(lpos.y / link.margin, 0.0f, 1.0f);
-                // v.link_weights[i] = weight;
-
-                auto d = v.pos - mesh.links[i].pos;
-                float d2 = glm::dot(d, d);
-                if (d2 < closest_dist2)
-                {
-                    closest_dist2 = d2;
-                    closest_link = i;
-                }
-            }
-
+            uint32_t closest_link = FindClosestLink(v.pos, mesh.links);
             v.link_weights[closest_link] = 1.0f;
+            NormalizeWeights(v.link_weights);
         }
     }
 
-    // normalize weights
-    for (auto& v : mesh.verts)
+    // set weights for nodes
+    for (auto& node : mesh.graph_nodes)
     {
-        float sum = 0.0f;
-        for (float w : v.link_weights)
-        {
-            sum += w;
-        }
-        if (sum > 0.0f)
-        {
-            for (float& w : v.link_weights)
-            {
-                w /= sum;
-            }
-        }
+        node.link_weights.fill(0.0001f);
+        auto closest_link = FindClosestLink(node.node.position, mesh.links);
+        node.link_weights[closest_link] = 1.0f;
+        NormalizeWeights(node.link_weights);
     }
 
     return mesh;

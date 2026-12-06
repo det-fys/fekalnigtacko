@@ -40,7 +40,7 @@ int assets::Map::GetChunkIdx(int x, int y) const
     return -1;
 }
 
-const assets::MapGraph* assets::Map::GetGraph(const std::string& name) const
+const assets::Graph* assets::Map::GetGraph(const std::string& name) const
 {
     auto it = graphs_.find(name);
     if (it != graphs_.end())
@@ -194,20 +194,21 @@ bool assets::MapLoader::LoadNextModel()
 
 void assets::MapLoader::LoadStructs()
 {
-    MapGraph* graph = nullptr;
+    Graph* graph = nullptr;
     std::vector<std::tuple<size_t, size_t>> graph_edges;
 
     auto ProcessGraph = [&]() {
         std::sort(graph_edges.begin(), graph_edges.end());
         for (const auto& [from_idx, to_idx] : graph_edges)
         {
-            graph->nbs.push_back(to_idx);
+            auto& edge = graph->edges.emplace_back();
+            edge.node_idx = static_cast<uint32_t>(to_idx);
 
             // update node info
             auto& node = graph->nodes[from_idx];
-            if (node.nbs == 0)
-                node.nbs = graph->nbs.size() - 1;
-            node.num_nbs++;
+            if (node.edges_start == 0)
+                node.edges_start = graph->edges.size() - 1;
+            node.edges_count++;
         }
     };
 
@@ -310,7 +311,7 @@ void assets::MapLoader::LoadStructs()
             if (!graph)
                 throw std::runtime_error("Map file error: 'n' command without active graph");
 
-            MapGraphNode node;
+            GraphNode node;
 
             iss >> node.position.x >> node.position.y >> node.position.z;
 

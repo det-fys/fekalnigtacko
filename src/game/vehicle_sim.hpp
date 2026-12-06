@@ -53,6 +53,7 @@ public:
     
     void SetInput(const VehicleSimulationInput& input) { input_ = input; }
 
+    void SetVelocity(const glm::vec3& velocity);
     void ApplyImpulse(const glm::vec3& impulse, const glm::dvec3& world_position);
     void SetPosition(const glm::dvec3& position);
     glm::vec3 GetVelocity() const;

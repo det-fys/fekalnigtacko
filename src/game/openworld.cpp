@@ -193,28 +193,28 @@ game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo
         CreatePermaItemPickups("ak47");
         CreatePermaItemPickups("uzi");
         CreatePermaItemPickups("panzerschreck");
-
-        SpawnNpcs();
-
-        // cow
-        auto& cow = Spawn<Cow>(glm::vec3(0.0f, 0.0f, 2.0f), 0.0f);
-        cow.SetNametag("no ty krávo");
-
-        // hit target npc
-        auto& npc = SpawnRandomNpc();
-        npc.SetPosition({90.0f, 100.0f, 5.0f});
-        npc.SetWeapon(std::make_shared<ItemInstance>("ak47"));
-
-        // hit target npc 2
-        auto& npc2 = SpawnRandomNpc();
-        npc2.SetPosition({80.0f, 100.0f, 5.0f});
-        npc2.SetWeapon(std::make_shared<ItemInstance>("airsniper"));
-
-        // hit target npc 3
-        auto& npc3 = SpawnRandomNpc();
-        npc3.SetPosition({70.0f, 100.0f, 5.0f});
-        npc3.SetWeapon(std::make_shared<ItemInstance>("panzerschreck"));
     }
+
+    SpawnNpcs();
+
+    // cow
+    auto& cow = Spawn<Cow>(glm::vec3(0.0f, 0.0f, 2.0f), 0.0f);
+    cow.SetNametag("no ty krávo");
+
+    // hit target npc
+    auto& npc = SpawnRandomNpc();
+    npc.SetPosition({90.0f, 100.0f, 5.0f});
+    npc.SetWeapon(std::make_shared<ItemInstance>("ak47"));
+
+    // hit target npc 2
+    auto& npc2 = SpawnRandomNpc();
+    npc2.SetPosition({80.0f, 100.0f, 5.0f});
+    npc2.SetWeapon(std::make_shared<ItemInstance>("airsniper"));
+
+    // hit target npc 3
+    auto& npc3 = SpawnRandomNpc();
+    npc3.SetPosition({70.0f, 100.0f, 5.0f});
+    npc3.SetWeapon(std::make_shared<ItemInstance>("panzerschreck"));
 }
 
 void game::OpenWorld::Update(int64_t delta_time)
@@ -375,13 +375,13 @@ game::NpcCharacter& game::OpenWorld::SpawnRandomNpc()
     return npc;
 }
 
-static std::tuple<glm::vec3, float> GetRandomNodeAndRotation(const assets::MapGraph& graph)
+static std::tuple<glm::vec3, float> GetRandomNodeAndRotation(const assets::Graph& graph)
 {
     size_t node_idx = rand() % graph.nodes.size();
-    auto& node = graph.nodes[node_idx];
+    const auto& node = graph.nodes[node_idx];
 
-    size_t nb_idx = graph.nbs[rand() % node.num_nbs];
-    auto& nb = graph.nodes[nb_idx];
+    const auto& edge = graph.edges[rand() % node.edges_count];
+    const auto& nb = graph.nodes[edge.node_idx];
 
     auto dir = node.position - nb.position;
     float yaw = glm::atan(-dir.x, dir.y);
@@ -391,11 +391,11 @@ static std::tuple<glm::vec3, float> GetRandomNodeAndRotation(const assets::MapGr
 
 void game::OpenWorld::SpawnNpcVehicleWithPassengers()
 {
-    auto roads = GetMap()->GetGraph("roads");
+    auto roads = GetRoadGraph();
 
-    if (!roads)
+    if (!roads || roads->nodes.empty())
     {
-        throw std::runtime_error("SpawnNpcVehicleWithPassengers: no roads graph in map");
+        throw std::runtime_error("SpawnNpcVehicleWithPassengers: no roads graph in map or empty");
     }
 
     auto [pos, yaw] = GetRandomNodeAndRotation(*roads);

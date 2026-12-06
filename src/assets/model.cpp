@@ -7,7 +7,8 @@
 assets::Model::Model(ModelDescriptor desc)
     : skeleton_(std::move(desc.skeleton)), vertices_(std::move(desc.verts)), tris_(std::move(desc.tris)),
       surfaces_(std::move(desc.surfaces)), col_offset_(desc.col_offset), params_(std::move(desc.params)),
-      locations_(std::move(desc.locations)), vertex_weights_(std::move(desc.vertex_weights))
+      locations_(std::move(desc.locations)), vertex_weights_(std::move(desc.vertex_weights)),
+      graphs_(std::move(desc.graphs))
 {
     // surface map
     for (size_t i = 0; i < surfaces_.size(); ++i)
@@ -129,6 +130,26 @@ std::shared_ptr<assets::Model> assets::Model::Load(const std::string& name)
 std::shared_ptr<assets::Model> assets::Model::LoadFromFile(const std::string& filename)
 {
     ModelDescriptor desc{};
+
+    Graph* graph = nullptr;
+    std::vector<std::tuple<size_t, size_t>> graph_edges;
+
+    auto ProcessGraph = [&]() {
+        std::sort(graph_edges.begin(), graph_edges.end());
+        for (const auto& [from_idx, to_idx] : graph_edges)
+        {
+            auto& edge = graph->edges.emplace_back();
+            edge.node_idx = static_cast<uint32_t>(to_idx);
+
+            // update node info
+            auto& node = graph->nodes[from_idx];
+            if (node.edges_start == 0)
+                node.edges_start = graph->edges.size() - 1;
+            node.edges_count++;
+        }
+
+        graph = nullptr;
+    };
 
     LoadCMDFile(filename, [&](const std::string& command, CmdLineStream& iss) {
         if (command == "v")
@@ -294,11 +315,46 @@ std::shared_ptr<assets::Model> assets::Model::LoadFromFile(const std::string& fi
             iss >> wg_name;
             desc.weight_groups.emplace_back(wg_name);
         }
+        else if (command == "graph")
+        {
+            if (graph)
+                ProcessGraph();
+
+            std::string graph_name;
+            iss >> graph_name;
+
+            graph = &desc.graphs[graph_name];
+            graph_edges.clear();
+        }
+        else if (command == "n")
+        {
+            if (!graph)
+                throw std::runtime_error("Model file error: 'n' command without active graph");
+
+            GraphNode node;
+
+            iss >> node.position.x >> node.position.y >> node.position.z;
+
+            graph->nodes.emplace_back(std::move(node));
+        }
+        else if (command == "e")
+        {
+            if (!graph)
+                throw std::runtime_error("Model file error: 'e' command without active graph");
+
+            size_t from_idx, to_idx;
+            iss >> from_idx >> to_idx;
+
+            graph_edges.emplace_back(from_idx, to_idx);
+        }
         else
         {
             throw std::runtime_error("Unknown command in model file: " + command);
         }
     });
+
+    if (graph)
+        ProcessGraph();
 
     return std::make_shared<Model>(std::move(desc));
 }
@@ -360,4 +416,12 @@ std::span<const float> assets::Model::GetVertexWeights(uint32_t vertex_idx) cons
         return {};
 
     return {vertex_weights_.data() + vertex_idx * weight_groups_.size(), weight_groups_.size()};
+}
+
+const assets::Graph* assets::Model::GetGraph(const std::string& name) const
+{
+    auto it = graphs_.find(name);
+    if (it != graphs_.end())
+        return &it->second;
+    return nullptr;
 }

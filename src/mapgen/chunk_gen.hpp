@@ -3,6 +3,7 @@
 #include "chunk.hpp"
 #include "samplers.hpp"
 #include "utils/spline.hpp"
+#include "jp.hpp"
 
 namespace mg
 {
@@ -54,12 +55,11 @@ private:
     // J&Ps
     void GenerateJunctionAndPathMeshes();
     void GenerateJunctionMesh(const Junction& junction, JunctionGenInfo& junction_gen);
-    glm::dvec3 DeformJunctionVertex(const mg::TemplateMesh& mesh, const Junction& junction, const glm::vec3& pos,
-                                    std::span<const float> link_weights) const;
+
     void GeneratePathMesh(uint32_t path_id);
     void LoadJunctionLinkProfileVertices(const Junction& junction, const JunctionGenInfo& junction_gen,
                                          uint32_t link_idx, std::span<uint32_t> out_verts) const;
-    void InsertPathProfileVertices(const mg::TemplateProfile& profile, const SplinePath& spline, double t, float uv_t,
+    void InsertPathProfileVertices(const mg::TemplateProfile& profile, double t, float uv_t,
                                    std::span<uint32_t> out_verts);
     void TriangulatePathSegment(const mg::TemplateProfile& profile, std::span<uint32_t> start_verts,
                                 std::span<uint32_t> end_verts, bool is_final, float uv_t = 0.0f);
@@ -111,7 +111,7 @@ private:
 
     // J&Ps
     std::vector<JunctionGenInfo> junctions_gen_;
-    std::array<SplinePath, 4> temp_paths_;
+    JPGenerator jp_gen_;
 
     // raw mesh - both visual/collision and heightmesh
     std::vector<RawMeshVertex> verts_;
