@@ -108,6 +108,8 @@ set(COMMON_SOURCES
     "src/mapgen/chunk_gen.cpp"
     "src/mapgen/common.cpp"
     "src/mapgen/global_layout.cpp"
+    "src/mapgen/graph_gen.cpp"
+    "src/mapgen/jp.cpp"
     "src/mapgen/map_layout.cpp"
     "src/mapgen/map_layout_chunkizer.cpp"
     "src/mapgen/map_layout_file.cpp"
