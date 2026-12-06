@@ -59,20 +59,22 @@ class Vertex:
     color: tuple[float, float, float] | None
     bone_indices: tuple[int, int, int, int] | None
     bone_weights: tuple[float, float, float, float] | None
+    weights: tuple | None
 
-    def __init__(self, position, normal, uv, color=None, bone_indices=None, bone_weights=None):
+    def __init__(self, position, normal, uv, color=None, bone_indices=None, bone_weights=None, weights=None):
         self.position = tuple(round(x, 6) for x in position)
         self.normal = tuple(round(x, 6) for x in normal)
         self.uv = tuple(round(x, 6) for x in uv)
         self.color = tuple(round(c, 3) for c in color) if color else None
         self.bone_indices = bone_indices
         self.bone_weights = tuple(round(w, 5) for w in bone_weights) if bone_weights else None
+        self.weights = tuple(round(w, 5) for w in weights) if weights else None
 
     def __hash__(self):
-        return hash((self.position, self.normal, self.uv, self.color, self.bone_indices, self.bone_weights))
+        return hash((self.position, self.normal, self.uv, self.color, self.bone_indices, self.bone_weights, self.weights))
     
     def __eq__(self, other):
-        return (self.position, self.normal, self.uv, self.color, self.bone_indices, self.bone_weights) == (other.position, other.normal, other.uv, other.color, other.bone_indices, other.bone_weights)
+        return (self.position, self.normal, self.uv, self.color, self.bone_indices, self.bone_weights, self.weights) == (other.position, other.normal, other.uv, other.color, other.bone_indices, other.bone_weights, other.weights)
 
 class Surface:
     tris: list[tuple[int, int, int]]
@@ -111,6 +113,8 @@ class Model:
     locations: list[tuple[str, Transform]]
     height_vertices: list[tuple[float, float, float]]
     height_tris: list[tuple[int, int, int]]
+    weight_groups: list[str]
+    weight_group_map: dict[str, int]
 
     def __init__(self, skeleton=None):
         self.skeleton = skeleton
@@ -126,6 +130,8 @@ class Model:
         self.locations = []
         self.height_vertices = []
         self.height_tris = []
+        self.weight_groups = []
+        self.weight_group_map = {}
 
     def add_vertex(self, vertex: Vertex) -> int:
         if vertex in self.vertex_map:
@@ -140,6 +146,17 @@ class Model:
         #     self.materials[material_name] = Surface(material_name)
         self.materials[material_name].tris.append((v1, v2, v3))
 
+    def add_weight_group(self, group_name: str):
+        if group_name in self.weight_group_map:
+            return
+
+        index = len(self.weight_groups)
+        self.weight_groups.append(group_name)
+        self.weight_group_map[group_name] = index
+
+    def get_weight_group_idx(self, group_name: str) -> int|None:
+        return self.weight_group_map.get(group_name, None)
+    
 class Transform:
     position: tuple[float, float, float]
     rotation: tuple[float, float, float, float] # quat xyzw
@@ -435,6 +452,21 @@ class Exporter:
         # Prepare UV layers
         uv_layer = mesh.uv_layers.active.data
 
+        # detect exported weight groups
+
+        # model wg -> obj wg
+        wgroups = {}
+        for i, group in enumerate(obj.vertex_groups):
+            type, name, params = Exporter.extract_name(group.name)
+
+            if type != "WG":
+                continue
+
+            wgroups[i] = model.get_weight_group_idx(name)
+            
+        print(f"processing object: {obj.name}, weight groups: {wgroups}")
+
+        # loop over tris
         for tri in mesh.loop_triangles:
             face_indices = []
 
@@ -493,7 +525,22 @@ class Exporter:
                     bone_indices = tuple(model.skeleton.bone_indices[name] for name, _ in deform_bones)
                     bone_weights = tuple(w / weight_sum for _, w in deform_bones)
 
-                vert = Vertex(position=pos, normal=normal, uv=uv, color=color, bone_indices=bone_indices, bone_weights=bone_weights)
+                weights = None
+                if len(model.weight_groups) > 0:
+                    weights = [0.0 for _ in model.weight_groups]
+                    for vert_group in vertex.groups:
+                        weight = round(vert_group.weight, 3)
+
+                        if weight < 0.001:
+                            continue
+
+                        idx = wgroups.get(vert_group.group, None)
+                        if idx is not None:
+                            weights[idx] = weight
+
+                    weights = tuple(weights)
+
+                vert = Vertex(position=pos, normal=normal, uv=uv, color=color, bone_indices=bone_indices, bone_weights=bone_weights, weights=weights)
                 vert_index = model.add_vertex(vert)
 
                 face_indices.append(vert_index)
@@ -620,10 +667,14 @@ class Exporter:
             for loc_name, loc_trans in model.locations:
                 f.write(f"loc {loc_name} {self.transform_str(loc_trans)}\n")
 
+            for wg_name in model.weight_groups:
+                f.write(f"wg {wg_name}\n")
+
             for v in model.vertices:
                 color_str = f" {v.color[0]} {v.color[1]} {v.color[2]}" if v.color else ""
                 bones_str = f" {len(v.bone_indices)} " + " ".join(f"{i} {w}" for i, w in zip(v.bone_indices, v.bone_weights)) if model.skeleton is not None else ""
-                f.write(f"v {v.position[0]} {v.position[1]} {v.position[2]} {v.normal[0]} {v.normal[1]} {v.normal[2]} {v.uv[0]} {v.uv[1]}{color_str}{bones_str}\n")
+                weights_str = "  " + " ".join(f"{w}" for w in v.weights) if v.weights is not None else ""
+                f.write(f"v {v.position[0]} {v.position[1]} {v.position[2]} {v.normal[0]} {v.normal[1]} {v.normal[2]} {v.uv[0]} {v.uv[1]}{color_str}{bones_str}{weights_str}\n")
             
             for mat_name, surface in model.materials.items():
                 f.write(f"surface {mat_name} +texture {surface.texture}")
@@ -785,11 +836,14 @@ class Exporter:
         if "CPM" in params:
             model.col_pm = params["CPM"]
 
+        meshes = []
+
         for obj in col.objects:
             type, obj_name, obj_params = self.extract_name(obj.name)
 
             if type == "M":
-                self.add_mesh_to_model(obj, model)
+                # self.add_mesh_to_model(obj, model)
+                meshes.append(obj)
             elif type == "COL":
                 t, r, s = obj.matrix_world.decompose()
                 trans = Transform((t.x, t.y, t.z), (r.x, r.y, r.z, r.w), s.x)
@@ -808,7 +862,21 @@ class Exporter:
                 model.locations.append((obj_name, trans))
             elif type == "H":
                 self.add_heightmesh_to_model(obj, model)
-                
+
+        # collect weight groups
+        for mesh in meshes:
+            for group in mesh.vertex_groups:
+                type, gname, _ = self.extract_name(group.name)
+
+                if type != "WG":
+                    continue
+
+                model.add_weight_group(gname)
+
+        # add meshes
+        for mesh in meshes:
+            self.add_mesh_to_model(mesh, model)
+
         mdl_filepath = os.path.join(self.out_path, f"{name}")
         self.export_mdl(model, mdl_filepath)
 
