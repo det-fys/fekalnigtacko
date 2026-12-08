@@ -2,6 +2,9 @@
 
 #ifdef EMSCRIPTEN
 
+#include <string>
+#include <string_view>
+
 #include "client.hpp"
 
 namespace net
