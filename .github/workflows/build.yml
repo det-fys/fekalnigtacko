@@ -6,10 +6,20 @@ on:
       - 'v*'
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_target:
+        description: Build target
+        required: true
+        type: choice
+        options:
+          - server
+          - web
+        default: server
   
 jobs:
   build-server-linux:
     name: Build Dedicated Server (Ubuntu 22.04)
+    if: github.event_name != 'workflow_dispatch' || inputs.build_target == 'server'
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -38,6 +48,7 @@ jobs:
 
   build-client-web:
     name: Build Web Client (Emscripten)
+    if: github.event_name != 'workflow_dispatch' || inputs.build_target == 'web'
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -83,7 +94,7 @@ jobs:
     name: Publish GitHub Release
     runs-on: ubuntu-22.04
     needs: [build-server-linux, build-client-web] 
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write # Required to create the release
     
