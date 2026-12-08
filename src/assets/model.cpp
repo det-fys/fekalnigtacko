@@ -1,8 +1,11 @@
 #include "model.hpp"
 
-#include "cmdfile.hpp"
+#include <algorithm>
+#include <stdexcept>
 
 #include <BulletCollision/CollisionShapes/btShapeHull.h>
+
+#include "cmdfile.hpp"
 
 assets::Model::Model(ModelDescriptor desc)
     : skeleton_(std::move(desc.skeleton)), vertices_(std::move(desc.verts)), tris_(std::move(desc.tris)),
