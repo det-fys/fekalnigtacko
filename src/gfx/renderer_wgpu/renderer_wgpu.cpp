@@ -496,7 +496,7 @@ void gfx::RendererWGPU::InitWGPU()
     }
 
     wgpu::AdapterInfo adapter_info{};
-    if (adapter_.GetInfo(&adapter_info))
+    if (adapter_.GetInfo(&adapter_info) == wgpu::Status::Success)
     {
         std::cout << "WebGPU Adapter Info:\n";
         std::cout << "  Description: " << adapter_info.description << "\n";
