@@ -1,4 +1,7 @@
 #pragma once
+
+#include <cstddef>
+
 #include "gl.hpp"
 
 #include "utils/defs.hpp"
