@@ -146,7 +146,7 @@ std::shared_ptr<assets::Model> assets::Model::LoadFromFile(const std::string& fi
 
             // update node info
             auto& node = graph->nodes[from_idx];
-            if (node.edges_start == 0)
+            if (node.edges_count == 0)
                 node.edges_start = graph->edges.size() - 1;
             node.edges_count++;
         }
