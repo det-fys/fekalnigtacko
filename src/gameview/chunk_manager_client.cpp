@@ -7,7 +7,8 @@ game::view::ClientChunkManager::ClientChunkManager(std::shared_ptr<const mg::Res
 
 void game::view::ClientChunkManager::Draw(const gfx::DrawContext& ctx) const
 {
-    AABBD2 frustum_aabb(ctx.frustum.GetAABB().min, ctx.frustum.GetAABB().max);
+    constexpr float margin = 20.0f;
+    AABBD2 frustum_aabb(ctx.frustum.GetAABB().min - margin, ctx.frustum.GetAABB().max + margin);
 
     auto [min_coord, max_coord] = mg::GetChunkRange(GetMapConfig(), frustum_aabb, false);
     auto [loaded_min, loaded_max] = GetLoadedChunkRange();
