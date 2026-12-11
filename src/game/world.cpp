@@ -228,6 +228,15 @@ const assets::Graph* game::World::GetRoadGraph() const
     return map_->GetMap().GetGraph("roads");
 }
 
+const std::span<const FarTransform> game::World::GetLocations(const std::string& name) const
+{
+    if (map_)
+        return map_->GetMap().GetLocations(name);
+
+    auto it = locations_.find(name);
+    return it != locations_.end() ? std::span(it->second) : std::span<const FarTransform>();
+}
+
 bool game::World::TraceBullet(const glm::dvec3& start, const glm::dvec3& end, HumanCharacter* shooter,
                               glm::dvec3& out_hit_pos, collision::ObjectCallback** out_hit_obj_cb)
 {
@@ -691,9 +700,17 @@ void game::World::InitProcComponent(const WorldInfo& world_info)
 
     auto res = assets::AssetManager::GetInstance().Get<mg::ResourceSet>("resources");
     auto map = mg::LoadMapLayout("data/" + world_info.mapname + ".mapl", *res);
+    
     proc_.emplace(res, std::move(map), *this);
 
     std::cout << "proc map loaded: " << world_info.mapname << std::endl;
+
+    // init locations
+    for (const auto& mgloc : proc_->map.locations)
+    {
+        auto& loc_type = res->GetLocationTypes().GetByIndex(mgloc.loc_id);
+        locations_[loc_type.name].emplace_back(FarTransform::FromFarMatrix(mgloc.trans));
+    }
 }
 
 void game::World::HandleContacts()

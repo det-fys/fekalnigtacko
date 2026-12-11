@@ -48,13 +48,10 @@ const assets::Graph* assets::Map::GetGraph(const std::string& name) const
     return nullptr;
 }
 
-std::span<const assets::MapLocation> assets::Map::GetLocations(const std::string& name) const
+std::span<const FarTransform> assets::Map::GetLocations(const std::string& name) const
 {
     auto it = locations_.find(name);
-    if (it == locations_.end())
-        return std::span<const MapLocation>();
-
-    return it->second;
+    return it != locations_.end() ? std::span(it->second) : std::span<const FarTransform>();
 }
 
 void assets::Map::GetOverlappingChunks(const AABB3& aabb, std::vector<uint32_t>& chunk_idxs) const
@@ -331,7 +328,7 @@ void assets::MapLoader::LoadStructs()
         {
             std::string loc_name;
             iss >> loc_name;
-            Transform& trans = map_->locations_[loc_name].emplace_back().transform;
+            FarTransform& trans = map_->locations_[loc_name].emplace_back();
             ParseTransform(iss, trans);
         }
         else if (command == "chunks")

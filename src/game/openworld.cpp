@@ -188,19 +188,16 @@ game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo
         });
     }
 
-    if (ow_legacy_map.Get())
+    for (auto locs = GetLocations("tuning"); const auto& loc : locs)
     {
-        for (auto locs = GetMap()->GetLocations("tuning"); const auto& loc : locs)
-        {
-            CreateTuningGarage(loc.transform.position, glm::eulerAngles(loc.transform.rotation).x);
-        }
-
-        CreatePermaItemPickups("airrifle");
-        CreatePermaItemPickups("airsniper");
-        CreatePermaItemPickups("ak47");
-        CreatePermaItemPickups("uzi");
-        CreatePermaItemPickups("panzerschreck");
+        CreateTuningGarage(loc.position, glm::eulerAngles(loc.rotation).x);
     }
+
+    CreatePermaItemPickups("airrifle");
+    CreatePermaItemPickups("airsniper");
+    CreatePermaItemPickups("ak47");
+    CreatePermaItemPickups("uzi");
+    CreatePermaItemPickups("panzerschreck");
 
     SpawnNpcs();
 
@@ -279,7 +276,7 @@ static void CheckVehicleAbandonment(game::DrivableVehicle& vehicle)
     }
 }
 
-game::DrivableVehicle& game::OpenWorld::SpawnRandomVehicle(const glm::vec3& pos, float yaw, bool auto_despawn)
+game::DrivableVehicle& game::OpenWorld::SpawnRandomVehicle(const glm::dvec3& pos, float yaw, bool auto_despawn)
 {
     VehicleSpawnInfo vehicle_info;
     vehicle_info.tuning.model = GetRandomCarModel();
@@ -434,7 +431,7 @@ void game::OpenWorld::SpawnNpcVehicleWithPassengers()
 
 }
 
-void game::OpenWorld::CreateTuningGarage(const glm::vec3& position, float yaw)
+void game::OpenWorld::CreateTuningGarage(const glm::dvec3& position, float yaw)
 {
     auto garage = std::make_shared<TuningWorld>(game_, *this, position, yaw, "garage");
     game_.AddWorld(garage.get());
@@ -490,20 +487,20 @@ void game::OpenWorld::CreateTuningGarage(const glm::vec3& position, float yaw)
 
 void game::OpenWorld::CreatePermaItemPickups(const std::string& item_name)
 {
-    for (auto locs = GetMap()->GetLocations("pickup_" + item_name); const auto& loc : locs)
+    for (auto locs = GetLocations("pickup_" + item_name); const auto& loc : locs)
     {
-        CreatePermaItemPickup(loc.transform.position, item_name);
+        CreatePermaItemPickup(loc.position, item_name);
     }
 
 #ifndef NDEBUG
-    for (auto locs = GetMap()->GetLocations("pickup_" + item_name + "_debug"); const auto& loc : locs)
+    for (auto locs = GetLocations("pickup_" + item_name + "_debug"); const auto& loc : locs)
     {
-        CreatePermaItemPickup(loc.transform.position, item_name);
+        CreatePermaItemPickup(loc.position, item_name);
     }
 #endif
 }
 
-void game::OpenWorld::CreatePermaItemPickup(const glm::vec3& position, const std::string& item_name)
+void game::OpenWorld::CreatePermaItemPickup(const glm::dvec3& position, const std::string& item_name)
 {
     auto item_def = assets::AssetManager::GetInstance().Get<assets::Item>(item_name);
     CreateItemPickup(position, std::make_shared<ItemInstance>(item_def), 0, 5000, item_def->clip_size * 15);
@@ -520,7 +517,7 @@ void game::OpenWorld::RecoverPlayer(Player& player)
     if (!vehicle)
     {
         auto pos = character->GetRoot().GetGlobalPosition();
-        glm::vec3 recovery;
+        glm::dvec3 recovery;
         if (GetRecoveryPosition(pos, recovery))
         {
             character->SetPosition(recovery);
@@ -536,7 +533,7 @@ void game::OpenWorld::RecoverPlayer(Player& player)
         return; // not driver
 
     auto pos = vehicle->GetRoot().GetGlobalPosition();
-    glm::vec3 recovery;
+    glm::dvec3 recovery;
     if (GetRecoveryPosition(pos, recovery))
     {
         vehicle->SetPosition(recovery);
@@ -561,11 +558,11 @@ static bool RecoveryRaycast(btCollisionWorld& bt_world, const glm::vec3& pos, gl
     return true;
 }
 
-bool game::OpenWorld::GetRecoveryPosition(const glm::vec3& current, glm::vec3& recovery)
+bool game::OpenWorld::GetRecoveryPosition(const glm::dvec3& current, glm::dvec3& recovery)
 {
     glm::vec3 start = current;
-    start = glm::max(start, glm::vec3(-2500.0f, -2500.0f, -1000.0f));
-    start = glm::min(start, glm::vec3(3400.0f, 3100.0f, 1000.0f));
+    //start = glm::max(start, glm::vec3(-2500.0f, -2500.0f, -1000.0f));
+    //start = glm::min(start, glm::vec3(3400.0f, 3100.0f, 1000.0f));
 
     recovery = GetTerrainPos(start);
 

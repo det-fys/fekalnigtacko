@@ -175,6 +175,20 @@ void edit::MapViewport2D::ShowContextMenuContent()
     {
         project.AddArea(new_obj_pos_);
     }
+
+    if (ImGui::BeginMenu("add location"))
+    {
+        auto& loc_types = project.GetResourceSet().GetLocationTypes();
+        for (uint32_t i = 0; i < loc_types.Size(); ++i)
+        {
+            const auto& loc_type = loc_types.GetByIndex(i);
+            if (ImGui::MenuItem(loc_type.name.c_str()))
+            {
+                project.AddLocation(new_obj_pos_, i);
+            }
+        }
+        ImGui::EndMenu();
+    }
 }
 
 void edit::MapViewport2D::DrawChunks(ImDrawList& draw_list)

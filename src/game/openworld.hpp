@@ -20,16 +20,16 @@ public:
 
 private: 
     void SpawnNpcs();
-    game::DrivableVehicle& SpawnRandomVehicle(const glm::vec3& pos, float yaw, bool auto_despawn = false);
+    game::DrivableVehicle& SpawnRandomVehicle(const glm::dvec3& pos, float yaw, bool auto_despawn = false);
     game::NpcCharacter& SpawnRandomNpc();
     void SpawnNpcVehicleWithPassengers();
 
-    void CreateTuningGarage(const glm::vec3& position, float yaw);
+    void CreateTuningGarage(const glm::dvec3& position, float yaw);
     void CreatePermaItemPickups(const std::string& item_name);
-    void CreatePermaItemPickup(const glm::vec3& position, const std::string& item);
+    void CreatePermaItemPickup(const glm::dvec3& position, const std::string& item);
 
     void RecoverPlayer(Player& player);
-    bool GetRecoveryPosition(const glm::vec3& current, glm::vec3& recovery);
+    bool GetRecoveryPosition(const glm::dvec3& current, glm::dvec3& recovery);
 
 private:
     Game& game_;

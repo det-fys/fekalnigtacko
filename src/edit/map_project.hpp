@@ -20,6 +20,7 @@
 #include "static_object.hpp"
 #include "waypoint.hpp"
 #include "area.hpp"
+#include "location.hpp"
 #include "utils/allocnum.hpp"
 #include "mapgen/samplers.hpp"
 #include "chunk_manager_project.hpp"
@@ -69,6 +70,8 @@ public:
     Waypoint* AddWaypoint(const glm::dvec2& pos);
     Area* AddArea(const FarMatrix& trans);
     Area* AddArea(const glm::dvec2& pos);
+    Location* AddLocation(const FarMatrix& trans, uint32_t loc_id);
+    Location* AddLocation(const glm::dvec2& pos, uint32_t loc_id);
 
     Waypoint* GetWaypoint(WaypointID id);
 
@@ -139,6 +142,7 @@ private:
     std::vector<StaticObject> static_objs_;
     std::map<WaypointID, Waypoint> waypoints_;
     std::vector<Area> areas_;
+    std::vector<Location> locations_;
     WaypointID last_waypoint_id_ = 0;
     std::vector<Object*> all_objs_; // pointers to all objects 4 ez iteration
     std::vector<Object*> temp_objs_; // temp list for selection & manipulation

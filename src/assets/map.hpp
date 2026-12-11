@@ -64,11 +64,6 @@ struct Chunk
     gfx::LightCellCoordHash light_hash = 0;
 };
 
-struct MapLocation
-{
-    Transform transform;
-};
-
 class Map : public Asset
 {
 public:
@@ -83,7 +78,7 @@ public:
     float GetChunkSize() const { return chunk_size_; }
     const std::vector<MapStaticObject>& GetStaticObjects() const { return objs_; }
     const Graph* GetGraph(const std::string& name) const;
-    std::span<const MapLocation> GetLocations(const std::string& name) const;
+    std::span<const FarTransform> GetLocations(const std::string& name) const;
     void GetOverlappingChunks(const AABB3& aabb, std::vector<uint32_t>& chunk_idxs) const;
     const AABB3& GetAABB() const { return aabb_; }
 
@@ -96,7 +91,7 @@ private:
     float chunk_size_ = 1.0f;
     std::vector<MapStaticObject> objs_;
     std::map<std::string, Graph> graphs_;
-    std::map<std::string, std::vector<MapLocation>> locations_;
+    std::map<std::string, std::vector<FarTransform>> locations_;
 
     friend class MapLoader;
 };

@@ -203,6 +203,15 @@ struct FarTransform
         return FarMatrix{position, basis};
     }
 
+    static FarTransform FromFarMatrix(const FarMatrix& far_matrix)
+    {
+        FarTransform result;
+        result.position = far_matrix.position;
+        result.rotation = glm::quat_cast(far_matrix.basis);
+        result.scale = glm::length(far_matrix.basis[0]); // assuming uniform scale
+        return result;
+    }
+
     void SetAngles(const glm::vec3& angles_deg)
     {
         glm::vec3 angles_rad = glm::radians(angles_deg);

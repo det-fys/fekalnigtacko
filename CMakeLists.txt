@@ -178,6 +178,7 @@ if(BUILD_CLIENT)
         "src/client/settings.cpp"
         "src/edit/area.cpp"
         "src/edit/chunk_manager_project.cpp"
+        "src/edit/location.cpp"
         "src/edit/map_edit.cpp"
         "src/edit/map_project.cpp"
         "src/edit/map_viewport.cpp"

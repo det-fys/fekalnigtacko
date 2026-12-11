@@ -9,8 +9,6 @@
 namespace edit
 {
 
-using namespace game::view;
-
 class StaticObject : public Object
 {
 public:
@@ -26,7 +24,7 @@ public:
     virtual void Delete() override;
 
     uint32_t GetModelID() const { return model_id_; }
-    const std::shared_ptr<const ModelView>& GetModel() const { return model_; }
+    const std::shared_ptr<const game::view::ModelView>& GetModel() const { return model_; }
 
 private:
     void UpdateAABB();
@@ -35,7 +33,7 @@ private:
 
 private:
     uint32_t model_id_ = mg::INVALID_RES_ID;
-    std::shared_ptr<const ModelView> model_;
+    std::shared_ptr<const game::view::ModelView> model_;
 
 };
 

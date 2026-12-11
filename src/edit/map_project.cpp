@@ -159,6 +159,19 @@ edit::Area* edit::Project::AddArea(const glm::dvec2& pos)
     return AddArea(GetNewObjectTransform(pos));
 }
 
+edit::Location* edit::Project::AddLocation(const FarMatrix& trans, uint32_t loc_id)
+{
+    ClearSelection();
+    auto& loc = locations_.emplace_back(*this, trans, loc_id);
+    NewObjectAdded(loc);
+    return &loc;
+}
+
+edit::Location* edit::Project::AddLocation(const glm::dvec2& pos, uint32_t loc_id)
+{
+    return AddLocation(GetNewObjectTransform(pos), loc_id);
+}
+
 edit::Waypoint* edit::Project::GetWaypoint(WaypointID id)
 {
     if (id == 0)
@@ -371,6 +384,11 @@ void edit::Project::DeleteSelection()
     areas_.erase(std::remove_if(areas_.begin(), areas_.end(), [](const Area& area) { return area.IsSelected(); }),
                  areas_.end());
 
+    // remove selected locations
+    locations_.erase(
+        std::remove_if(locations_.begin(), locations_.end(), [](const Location& loc) { return loc.IsSelected(); }),
+        locations_.end());
+
     // clear selection list
     selection_.clear();
 
@@ -438,6 +456,14 @@ mg::MapLayout edit::Project::GetMapLayout() const
         mgarea.area_type_id = area.GetAreaTypeID();
     }
 
+    // locations
+    for (const auto& loc : locations_)
+    {
+        auto& mgloc = map.locations.emplace_back();
+        mgloc.trans = loc.GetTransform();
+        mgloc.loc_id = loc.GetLocationTypeID();
+    }
+
     return map;
 }
 
@@ -468,6 +494,7 @@ void edit::Project::SetMapLayout(const mg::MapLayout& map)
     static_objs_.clear();
     waypoints_.clear();
     areas_.clear();
+    locations_.clear();
 
     // OBJS
     for (const auto& obj : map.objs)
@@ -496,6 +523,12 @@ void edit::Project::SetMapLayout(const mg::MapLayout& map)
         auto& area_obj = areas_.emplace_back(*this, FarMatrix(1.0f));
         area_obj.SetAreaTypeID(area.area_type_id);
         area_obj.SetVertices(area.verts);
+    }
+
+    // LOCATIONS
+    for (const auto& loc : map.locations)
+    {
+        auto& loc_obj = locations_.emplace_back(*this, loc.trans, loc.loc_id);
     }
 
     UpdateAllObjectsList();
@@ -599,6 +632,11 @@ void edit::Project::UpdateAllObjectsList()
     }
 
     for (auto& obj : areas_)
+    {
+        all_objs_.emplace_back(&obj);
+    }
+
+    for (auto& obj : locations_)
     {
         all_objs_.emplace_back(&obj);
     }

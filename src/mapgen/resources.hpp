@@ -193,6 +193,14 @@ struct AreaType
     AreaParams params{};
 };
 
+// locations
+struct LocationType
+{
+    std::string name;
+    std::string display_type;
+    std::string display_name;
+};
+
 // set
 
 template <typename T>
@@ -253,6 +261,7 @@ public:
     const ResourceArray<TemplateMesh>& GetMeshes() const { return meshes_; }
     const ResourceArray<StaticObjectModel>& GetModels() const { return models_; }
     const ResourceArray<AreaType>& GetAreaTypes() const { return area_types_; }
+    const ResourceArray<LocationType>& GetLocationTypes() const { return loc_types_; }
 
     const StaticObjectModelDir& GetStaticModelsRoot() const { return models_root_; }
 
@@ -265,6 +274,7 @@ private:
     ResourceArray<TemplateMesh> meshes_;
     ResourceArray<StaticObjectModel> models_;
     ResourceArray<AreaType> area_types_;
+    ResourceArray<LocationType> loc_types_;
 
     StaticObjectModelDir models_root_;
 };

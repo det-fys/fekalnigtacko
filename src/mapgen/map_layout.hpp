@@ -35,12 +35,19 @@ struct Area
     uint32_t area_type_id = INVALID_RES_ID;
 };
 
+struct Location
+{
+    FarMatrix trans{1.0f};
+    uint32_t loc_id = INVALID_RES_ID;
+};
+
 struct MapLayout
 {
     MapConfig cfg{};
     std::vector<StaticObject> objs;
     std::map<uint32_t, Node> nodes;
     std::vector<Area> areas;
+    std::vector<Location> locations;
 };
 
 } // namespace mg

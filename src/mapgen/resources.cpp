@@ -664,6 +664,13 @@ AreaType LoadAreaType(const ResourceSet& res, CmdLineStream& iss)
     return area_type;
 }
 
+LocationType LoadLocationType(const ResourceSet& res, CmdLineStream& iss)
+{
+    LocationType loc_type{};
+    iss >> loc_type.name >> loc_type.display_type >> loc_type.display_name;
+    return loc_type;
+}
+
 } // namespace
 
 std::shared_ptr<mg::ResourceSet> mg::ResourceSet::Load(const std::string& path)
@@ -707,6 +714,12 @@ std::shared_ptr<mg::ResourceSet> mg::ResourceSet::LoadFromFile(const std::string
             auto area_type = LoadAreaType(*res, iss);
             auto name = area_type.name;
             res->area_types_.Add(name, std::move(area_type));
+        }
+        else if (command == "loc")
+        {
+            auto loc_type = LoadLocationType(*res, iss);
+            auto name = loc_type.name;
+            res->loc_types_.Add(name, std::move(loc_type));
         }
         else
         {

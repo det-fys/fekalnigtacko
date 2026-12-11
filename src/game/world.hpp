@@ -120,6 +120,7 @@ public:
     const assets::Map* GetMap() const { return map_ ? &map_->GetMap() : nullptr; }
     const std::string* GetMapName() const { return map_ ? &map_->GetName() : nullptr; }
     const assets::Graph* GetRoadGraph() const;
+    const std::span<const FarTransform> GetLocations(const std::string& name) const;
     const assets::MapNavMeshSet* GetNavMeshSet() const { return map_ ? &map_->GetNavMeshSet() : nullptr; }
     const std::map<net::EntNum, std::unique_ptr<Entity>>& GetEntities() const { return ents_; }
     const int64_t& GetTime() const { return time_ms_; }
@@ -193,11 +194,17 @@ private:
     // procedural type
     std::optional<ProceduralWorldComponent> proc_;
 
+    // common
+    std::map<std::string, std::vector<FarTransform>> locations_;
+    
+    // entities
     std::map<net::EntNum, std::unique_ptr<Entity>> ents_;
     net::EntNum last_entnum_ = 0;
 
+    // time
     int64_t time_ms_ = 0;
     float daytime_ = 12.0f;
+
 };
 
 } // namespace game

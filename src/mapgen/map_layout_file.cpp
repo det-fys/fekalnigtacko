@@ -1,5 +1,26 @@
 #include "map_layout_file.hpp"
 
+namespace
+{
+
+void WriteFarTransform(std::ostream& os, const FarMatrix& trans)
+{
+    os << trans.position.x << ' ' << trans.position.y << ' ' << trans.position.z << ' ';
+    for (int i = 0; i < 3; ++i)
+        os << trans.basis[i][0] << ' ' << trans.basis[i][1] << ' ' << trans.basis[i][2] << ' ';
+}
+
+FarMatrix ReadFarTransform(CmdLineStream& is)
+{
+    FarMatrix trans{1.0f};
+    is >> trans.position.x >> trans.position.y >> trans.position.z;
+    for (int i = 0; i < 3; ++i)
+        is >> trans.basis[i][0] >> trans.basis[i][1] >> trans.basis[i][2];
+    return trans;
+}
+
+} // namespace
+
 void mg::SaveMapLayout(const std::string& file_name, const ResourceSet& res, const MapLayout& map)
 {
     std::ostringstream oss;
@@ -11,10 +32,8 @@ void mg::SaveMapLayout(const std::string& file_name, const ResourceSet& res, con
 
         const auto& trans = obj.trans;
         oss << "obj " << mgmodel.name << ' ';
-        oss << trans.position.x << ' ' << trans.position.y << ' ' << trans.position.z << ' ';
-        oss << trans.basis[0][0] << ' ' << trans.basis[0][1] << ' ' << trans.basis[0][2] << ' ';
-        oss << trans.basis[1][0] << ' ' << trans.basis[1][1] << ' ' << trans.basis[1][2] << ' ';
-        oss << trans.basis[2][0] << ' ' << trans.basis[2][1] << ' ' << trans.basis[2][2] << '\n';
+        WriteFarTransform(oss, trans);
+        oss << '\n';
     }
 
     // write waypoints
@@ -56,6 +75,16 @@ void mg::SaveMapLayout(const std::string& file_name, const ResourceSet& res, con
         oss << '\n';
     }
 
+    // write locations
+    for (const auto& loc : map.locations)
+    {
+        const auto& loc_type = res.GetLocationTypes().GetByIndex(loc.loc_id);
+
+        oss << "loc " << loc_type.name << ' ';
+        WriteFarTransform(oss, loc.trans);
+        oss << '\n';
+    }
+
     fs::WriteFile(file_name, oss.str());
 }
 
@@ -69,9 +98,7 @@ mg::MapLayout mg::LoadMapLayout(const std::string& file_name, const ResourceSet&
             std::string model_name;
             FarMatrix trans{1.0f};
             iss >> model_name;
-            iss >> trans.position.x >> trans.position.y >> trans.position.z;
-            for (int i = 0; i < 3; ++i)
-                iss >> trans.basis[i][0] >> trans.basis[i][1] >> trans.basis[i][2];
+            trans = ReadFarTransform(iss);
 
             auto model_id = res.GetModels().GetIndexByName(model_name);
             if (model_id == INVALID_RES_ID)
@@ -131,6 +158,19 @@ mg::MapLayout mg::LoadMapLayout(const std::string& file_name, const ResourceSet&
                 iss >> vert.x >> vert.y >> vert.z;
                 area.verts.push_back(vert);
             }
+        }
+        else if (cmd == "loc")
+        {
+            std::string loc_type_name;
+            iss >> loc_type_name;
+
+            auto loc_type_id = res.GetLocationTypes().GetIndexByName(loc_type_name);
+            if (loc_type_id == INVALID_RES_ID)
+                throw std::runtime_error("Unknown location type: " + loc_type_name);
+            
+            auto& loc = map.locations.emplace_back();
+            loc.loc_id = loc_type_id;
+            loc.trans = ReadFarTransform(iss);
         }
         else
         {
