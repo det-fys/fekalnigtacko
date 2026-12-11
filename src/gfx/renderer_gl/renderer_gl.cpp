@@ -522,6 +522,7 @@ void gfx::RendererGL::DrawSurfaceList(std::span<DrawSurfaceCmd> list, const Draw
         // push prepared cmd
         auto& pcmd = prepared_cmds.emplace_back();
         pcmd.cmd = &cmd;
+        pcmd.dist = cmd.dist;
 
         // MESH
         pcmd.vao_id = mesh.GetVaoId();

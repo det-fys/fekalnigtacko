@@ -240,11 +240,12 @@ void game::view::WorldEnv::Draw(const gfx::DrawContext& ctx)
     moon_halfsphere_far_matrix_ = FarMatrix::FromNearMatrix(moon_halfsphere_matrix, ctx.eye);
     gradient_far_matrix_ = FarMatrix::FromNearMatrix(gradient_matrix, ctx.eye);
 
-    DrawEnvModel(ctx, *skygradientmodel_, gradient_far_matrix_, gradient_color_, dist + 1.0f);
-    DrawEnvModel(ctx, *halfspheremodel_, moon_halfsphere_far_matrix_, moon_halfsphere_color_, dist);
-    DrawEnvModel(ctx, *halfspheremodel_, sun_halfsphere_far_matrix_, sun_halfsphere_color_, dist - 1.0f);
-    DrawEnvModel(ctx, *sunmodel_, moon_far_matrix_, moon_color_, dist - 2.0f);
-    DrawEnvModel(ctx, *sunmodel_, sun_far_matrix_, sun_color_, dist - 3.0f);
+    const float order_dist = 1000000.0f;
+    DrawEnvModel(ctx, *skygradientmodel_, gradient_far_matrix_, gradient_color_, order_dist + 10000.0f);
+    DrawEnvModel(ctx, *halfspheremodel_, moon_halfsphere_far_matrix_, moon_halfsphere_color_, order_dist);
+    DrawEnvModel(ctx, *halfspheremodel_, sun_halfsphere_far_matrix_, sun_halfsphere_color_, order_dist - 10000.0f);
+    DrawEnvModel(ctx, *sunmodel_, moon_far_matrix_, moon_color_, order_dist - 20000.0f);
+    DrawEnvModel(ctx, *sunmodel_, sun_far_matrix_, sun_color_, order_dist - 30000.0f);
 }
 
 void game::view::WorldEnv::DrawEnvModel(const gfx::DrawContext& ctx, const ModelView& model, const FarMatrix& matrix,
@@ -254,7 +255,7 @@ void game::view::WorldEnv::DrawEnvModel(const gfx::DrawContext& ctx, const Model
     cmd.mesh = model.GetMesh().GetID();
     cmd.transform = &matrix;
     cmd.colors = {&color, 1};
-    cmd.dist = dist;
+    cmd.dist = dist * dist;
 
     auto surfaces = model.GetSurfaces();
     for (const auto& surface : surfaces)

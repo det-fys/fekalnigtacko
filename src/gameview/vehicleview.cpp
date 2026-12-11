@@ -556,7 +556,10 @@ void game::view::VehicleView::DrawBaseModel(const DrawArgs& args) const
     cmd.mesh = model_view_->GetMesh().GetID();
     cmd.transform = &root_.matrix;
     cmd.colors = {colors, VCS__COUNT};
-    
+
+    auto d = root_.matrix.position - args.ctx.eye;
+    cmd.dist = glm::dot(d, d);
+
     if (windows_broken)
     {
         // optimalization
