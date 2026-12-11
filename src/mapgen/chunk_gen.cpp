@@ -235,7 +235,8 @@ const mg::ChunkTile* mg::ChunkGenerator::GetTileAtPos(const glm::dvec2& pos) con
     return tile_idx != INVALID_ID ? &tiles_[tile_idx] : nullptr;
 }
 
-void mg::ChunkGenerator::AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::TemplateMaterialRef material)
+void mg::ChunkGenerator::AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::TemplateMaterialRef material,
+                                     bool allow_overlap)
 {
     // smooth vertex normals
     auto normal = glm::normalize(glm::cross(verts_[v1].pos - verts_[v0].pos, verts_[v2].pos - verts_[v0].pos));
@@ -248,10 +249,17 @@ void mg::ChunkGenerator::AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::
     if (material.type != mg::TPL_MATERIAL_AREA)
     {
         auto centroid = (verts_[v0].pos + verts_[v1].pos + verts_[v2].pos) / 3.0f;
-        if (!bounds_.Contains(chunk_center_ + glm::dvec2(centroid)))
+        if (!(enable_overlap_ && allow_overlap))
         {
-            return; // triangle outside chunk bounds
+            if (!bounds_.Contains(chunk_center_ + glm::dvec2(centroid)))
+                return; // triangle outside chunk bounds
         }
+        else
+        {
+            if (!overlap_bounds_.Contains(centroid))
+                return; // triangle outside bounds even with overlap margin
+        }
+
     }
 
     // add triangle
@@ -315,6 +323,16 @@ void mg::ChunkGenerator::SetupLod()
     grass_cull_chance_ = params_.lod == 0 ? 0.0f : params_.lod == 1 ? 0.5f : 0.9f;
     terrain_density_scale_ = params_.lod <= 1 ? 1.0f : (params_.lod <= 2 ? 0.75f : 0.25f);
     path_segment_length_scale_ = 1.0f / terrain_density_scale_;
+
+    // overlap for lods
+    overlap_bounds_ = local_bounds_;
+    enable_overlap_ = params_.lod >= 2;
+    if (enable_overlap_)
+    {
+        const float overlap_amount = params_.lod == 2 ? 10.0f : params_.lod == 3 ? 20.0f : 30.0f;
+        overlap_bounds_.min -= glm::vec2(overlap_amount);
+        overlap_bounds_.max += glm::vec2(overlap_amount);
+    }
 }
 
 void mg::ChunkGenerator::InitHeightmap()
@@ -556,8 +574,8 @@ void mg::ChunkGenerator::TriangulatePathSegment(const mg::TemplateProfile& profi
             }
         }
 
-        AddTriangle(chunk_start_verts[0], chunk_start_verts[1], chunk_end_verts[0], start_edge.material);
-        AddTriangle(chunk_end_verts[1], chunk_end_verts[0], chunk_start_verts[1], end_edge.material);
+        AddTriangle(chunk_start_verts[0], chunk_start_verts[1], chunk_end_verts[0], start_edge.material, true);
+        AddTriangle(chunk_end_verts[1], chunk_end_verts[0], chunk_start_verts[1], end_edge.material, true);
     }
 }
 
@@ -1451,16 +1469,6 @@ void mg::ChunkGenerator::TriangulateTerrain()
 
     delaunay.Triangulate();
 
-    const bool sink_border = terrain_density_scale_ < 1.0f;
-    const float sink_amount = r * 0.75f / terrain_density_scale_;
-
-    auto terrain_bounds = local_bounds_;
-    if (sink_border)
-    {
-        terrain_bounds.min -= glm::vec2(sink_amount);
-        terrain_bounds.max += glm::vec2(sink_amount);
-    }
-
     std::map<uint32_t, uint32_t> vertex_map; // maps delaunay vertex index to raw vertex index
     std::vector<glm::vec3> normals(terrain_points_offset + terrain_points.size(), glm::vec3(0.0f));
 
@@ -1507,7 +1515,7 @@ void mg::ChunkGenerator::TriangulateTerrain()
         auto centroid = (vert_pos[0] + vert_pos[1] + vert_pos[2]) / 3.0f;
 
         // check if out of bounds
-        if (!terrain_bounds.Contains(centroid))
+        if (!overlap_bounds_.Contains(centroid))
         {
             continue;
         }

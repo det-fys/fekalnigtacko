@@ -43,7 +43,8 @@ private:
     ChunkTile* GetTileAtPos(const glm::dvec2& pos);
     const ChunkTile* GetTileAtPos(const glm::dvec2& pos) const;
 
-    void AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::TemplateMaterialRef material);
+    void AddTriangle(uint32_t v0, uint32_t v1, uint32_t v2, mg::TemplateMaterialRef material,
+                     bool allow_overlap = false);
     void AddMesh(const FarMatrix& matrix, uint32_t mesh_id, uint32_t color, float offset_intensity = 0.0f);
 
     uint32_t GetTerrainColor(const glm::dvec2& pos) const;
@@ -85,8 +86,10 @@ private:
     AABBD2 extended_bounds_;
     glm::dvec2 chunk_center_;
     AABB2 local_bounds_; // in local chunk space
+    AABB2 overlap_bounds_; // in local chunk space
 
     // lod
+    bool enable_overlap_ = false;
     bool collision_only_ = false;
     bool gen_tree_objs_ = false;
     bool gen_tree_billboards_ = false;
