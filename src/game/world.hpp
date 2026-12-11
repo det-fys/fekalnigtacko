@@ -181,6 +181,8 @@ private:
 
     void UpdateChunks();
 
+    void DrawRoadGraphBeams();
+
 private:
     WorldType type_;
 

@@ -19,6 +19,8 @@
 #include "mapgen/graph_gen.hpp"
 #include "utils/hash.hpp"
 
+CVAR(uint8_t, w_road_beams, CV_NONE, 0, 0, 1);
+
 game::World::World(const collision::DynamicsWorldInfo& col_info, const WorldInfo& world_info)
     : DynamicsWorld(col_info), Scheduler(time_ms_), type_(world_info.type)
 {
@@ -100,6 +102,12 @@ void game::World::Update(int64_t delta_time)
     }
 
     UpdateChunks();
+
+    // debug
+    if (w_road_beams.Get() > 0)
+    {
+        DrawRoadGraphBeams();
+    }
 }
 
 void game::World::FinishFrame()
@@ -954,6 +962,31 @@ void game::World::UpdateChunks()
     chunk_manager.EndFrame();
 
     requested_areas.clear();
+}
+
+void game::World::DrawRoadGraphBeams()
+{
+    auto graph = GetRoadGraph();
+    if (!graph)
+        return;
+
+    for (const auto& node : graph->nodes)
+    {
+        for (uint32_t i = 0; i < node.edges_count; i++)
+        {
+            const auto& edge = graph->edges[i + node.edges_start];
+            const auto& to_node = graph->nodes[edge.node_idx];
+
+            Beam(node.position, to_node.position, 0x00FF00, 0.1f);
+
+            auto dir = glm::normalize(to_node.position - node.position);
+            auto right = glm::cross(dir, glm::dvec3(0.0, 0.0, 1.0));
+
+            auto arrow_base = to_node.position - dir * 0.5;
+            Beam(arrow_base + right * 0.2, to_node.position, 0x00FF00, 0.1f);
+            Beam(arrow_base - right * 0.2, to_node.position, 0x00FF00, 0.1f);
+        }
+    }
 }
 
 game::ProceduralWorldComponent::ProceduralWorldComponent(std::shared_ptr<const mg::ResourceSet> res,
