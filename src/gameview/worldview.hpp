@@ -93,6 +93,8 @@ private:
 
     void UpdateChunks();
 
+    void SetObjDestroyed(net::ObjNum objnum, bool destroyed);
+
 private:
     ClientSession& session_;
     

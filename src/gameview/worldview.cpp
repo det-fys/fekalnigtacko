@@ -56,7 +56,7 @@ game::view::WorldView::WorldView(ClientSession& session, net::InMessage& msg) :
         if (!msg.Read(objnum))
             throw EntityInitError();
 
-        map_->EnableObj(objnum, false);
+        SetObjDestroyed(objnum, true);
     }
 
     env_ = std::make_unique<WorldEnv>();
@@ -377,10 +377,7 @@ bool game::view::WorldView::ProcessObjDestroyOrRespawnMsg(net::InMessage& msg, b
     if (!msg.Read(objnum))
         return false;
 
-    if (map_)
-        map_->EnableObj(objnum, enable);
-    else if (chunk_manager_)
-        chunk_manager_->SetObjDestroyed(objnum, !enable);
+    SetObjDestroyed(objnum, !enable);
 
     return true;
 }
@@ -512,6 +509,14 @@ void game::view::WorldView::UpdateChunks()
     chunk_manager_->BeginFrame(++chunk_time_);
     chunk_manager_->RequestArea(cam_pos, lod_distances);
     chunk_manager_->EndFrame();
+}
+
+void game::view::WorldView::SetObjDestroyed(net::ObjNum objnum, bool destroyed)
+{
+    if (map_)
+        map_->EnableObj(objnum, !destroyed);
+    else if (chunk_manager_)
+        chunk_manager_->SetObjDestroyed(objnum, destroyed);
 }
 
 void game::view::WorldViewChunkManager::GetChunkParams(mg::ChunkParams& out_params)
