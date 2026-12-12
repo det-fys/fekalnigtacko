@@ -3,7 +3,6 @@
 #include <vector>
 #include <span>
 
-#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 

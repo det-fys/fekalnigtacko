@@ -1,7 +1,6 @@
 #include "mapinstanceview.hpp"
 #include "collision/dynamicsworld.hpp"
 
-#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/norm.hpp>
 
 game::view::MapInstanceView::MapInstanceView(collision::DynamicsWorld& world, const std::string& map_name) : world_(world)
