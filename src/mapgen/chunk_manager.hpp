@@ -43,7 +43,7 @@ struct ChunkData
     uint32_t valid_lod = LOD_INVALID; // queued or generated
     bool in_progress = false;
 
-    ChunkGenData gen{};
+    //ChunkGenData gen{};
 };
 
 enum ChunkState

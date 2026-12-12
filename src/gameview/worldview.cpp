@@ -379,6 +379,8 @@ bool game::view::WorldView::ProcessObjDestroyOrRespawnMsg(net::InMessage& msg, b
 
     if (map_)
         map_->EnableObj(objnum, enable);
+    else if (chunk_manager_)
+        chunk_manager_->SetObjDestroyed(objnum, !enable);
 
     return true;
 }

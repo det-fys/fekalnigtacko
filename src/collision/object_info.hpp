@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <btBulletDynamicsCommon.h>
 
+#include <glm/glm.hpp>
+
 namespace game
 {
     struct DamageInfo;

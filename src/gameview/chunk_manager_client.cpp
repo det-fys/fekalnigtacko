@@ -1,6 +1,7 @@
 #include "chunk_manager_client.hpp"
 
-game::view::ClientChunkManager::ClientChunkManager(std::shared_ptr<const mg::ResourceSet> res, const mg::MapConfig& map_cfg)
+game::view::ClientChunkManager::ClientChunkManager(std::shared_ptr<const mg::ResourceSet> res,
+                                                   const mg::MapConfig& map_cfg)
     : mg::ChunkManager(std::move(res), map_cfg)
 {
 }
@@ -24,7 +25,7 @@ void game::view::ClientChunkManager::Draw(const gfx::DrawContext& ctx) const
             auto it = chunks_.find(coord);
             if (it == chunks_.end())
                 continue;
-             
+
             const ChunkView& chunk = it->second;
 
             if (!ctx.frustum.IsAABBVisible(chunk.aabb))
@@ -35,6 +36,9 @@ void game::view::ClientChunkManager::Draw(const gfx::DrawContext& ctx) const
 
             for (const auto& obj : chunk.objs)
             {
+                if (obj.destroyed)
+                    continue;
+
                 if (!ctx.frustum.IsAABBVisible(obj.aabb))
                     continue;
 
@@ -61,6 +65,32 @@ void game::view::ClientChunkManager::Draw(const gfx::DrawContext& ctx) const
     // }
 }
 
+void game::view::ClientChunkManager::SetObjDestroyed(net::ObjNum objnum, bool destroyed)
+{
+    if (destroyed == destroyed_objs_.contains(objnum))
+        return;
+
+    if (destroyed)
+        destroyed_objs_.insert(objnum);
+    else
+        destroyed_objs_.erase(objnum);
+
+    auto [chunk_coord, obj_idx] = DecodeChunkObjNum(objnum);
+    auto chunk_it = chunks_.find(chunk_coord);
+    if (chunk_it == chunks_.end())
+        return;
+
+    auto& chunk = chunk_it->second;
+    if (!chunk.enable_destroyed_objs)
+        return;
+
+    if (obj_idx >= chunk.objs.size())
+        return;
+
+    auto& obj_view = chunk.objs[obj_idx];
+    obj_view.destroyed = destroyed;
+}
+
 void game::view::ClientChunkManager::OnChunkGenerated(const mg::ChunkGenData& gen_data)
 {
     ChunkView& chunk = chunks_[gen_data.coord];
@@ -73,6 +103,7 @@ void game::view::ClientChunkManager::OnChunkGenerated(const mg::ChunkGenData& ge
     chunk.model.reset();
     chunk.model = std::make_shared<ModelView>(gen_data.model);
 
+    chunk.enable_destroyed_objs = gen_data.lod <= 1;
     chunk.objs.clear();
     chunk.objs.reserve(gen_data.objs.size());
     for (const auto& obj : gen_data.objs)
@@ -82,6 +113,15 @@ void game::view::ClientChunkManager::OnChunkGenerated(const mg::ChunkGenData& ge
         obj_view.aabb = obj.aabb;
         obj_view.model = assets::AssetManager::GetInstance().Get<ModelView>(obj.model->GetAssetName());
         obj_view.color = glm::unpackUnorm4x8(obj.color);
+
+        if (chunk.enable_destroyed_objs)
+        {
+            auto objnum = EncodeChunkObjNum(gen_data.coord, static_cast<uint16_t>(chunk.objs.size()));
+            if (destroyed_objs_.contains(objnum))
+            {
+                obj_view.destroyed = true;
+            }
+        }
 
         chunk.objs.emplace_back(std::move(obj_view));
     }

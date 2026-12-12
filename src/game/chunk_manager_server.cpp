@@ -3,6 +3,7 @@
 #include "collision/object_info.hpp"
 #include "world.hpp"
 
+#include "chunk_obj_num.hpp"
 #include "net/inmessage.hpp"
 #include "net/outmessage.hpp"
 #include "utils/files.hpp"
@@ -80,13 +81,36 @@ void game::ServerChunkManager::PregenerateAllChunks()
     }
 }
 
-game::ServerChunkManager::~ServerChunkManager()
+void game::ServerChunkManager::SpawnObj(net::ObjNum objnum)
 {
-    // remove collisions
-    for (auto& [coord, chunk_data] : chunks_)
-    {
-        RemoveChunkCollision(chunk_data);
-    }
+    auto [chunk_coord, obj_idx] = DecodeChunkObjNum(objnum);
+    auto chunk_it = chunks_.find(chunk_coord);
+    if (chunk_it == chunks_.end()) // chunk not loaded
+        return;
+
+    auto& chunk_data = chunk_it->second;
+    if (obj_idx >= chunk_data.objs.size())
+        return;
+
+    CreateObjCollision(chunk_data.objs[obj_idx]);
+}
+
+std::unique_ptr<game::MapObjectCollision> game::ServerChunkManager::DestroyObj(net::ObjNum objnum,
+                                                                               const MapObjectBreakInfo& info)
+{
+    auto [chunk_coord, obj_idx] = DecodeChunkObjNum(objnum);
+    auto chunk_it = chunks_.find(chunk_coord);
+    if (chunk_it == chunks_.end()) // chunk not loaded
+        return nullptr;
+
+    auto& chunk_data = chunk_it->second;
+    if (obj_idx >= chunk_data.objs.size())
+        return nullptr;
+
+    auto& obj_data = chunk_data.objs[obj_idx];
+    if (obj_data.col)
+        obj_data.col->Break(info);
+    return std::move(obj_data.col);
 }
 
 void game::ServerChunkManager::GetChunkParams(mg::ChunkParams& out_params)
@@ -176,9 +200,29 @@ void game::ServerChunkManager::OnChunkGenerated(const mg::ChunkGenData& gen_data
     chunk_data.coord = gen_data.coord;
     chunk_data.center = gen_data.center;
 
-    RemoveChunkCollision(chunk_data); // ensure old one is removed first
-    chunk_data.col_mesh = gen_data.model->GetColMeshShared();
-    CreateChunkCollision(chunk_data);
+    // generate collision
+    FarTransform trans{};
+    trans.position = gen_data.center;
+    chunk_data.col.reset();
+    chunk_data.col = std::make_unique<MapObjectCollision>(world_, gen_data.model, 0, trans, 0);
+
+    // add objs
+    chunk_data.objs.clear();
+    chunk_data.objs.resize(gen_data.objs.size());
+    for (uint32_t i = 0; i < gen_data.objs.size(); ++i)
+    {
+        const auto& gen_obj = gen_data.objs[i];
+        auto& obj_data = chunk_data.objs[i];
+
+        obj_data.trans = FarTransform::FromFarMatrix(gen_obj.trans);
+        obj_data.model = gen_obj.model;
+        obj_data.objnum = EncodeChunkObjNum(gen_data.coord, i);
+
+        if (!world_.IsObjDestroyed(obj_data.objnum))
+        {
+            CreateObjCollision(obj_data);
+        }
+    }
 }
 
 void game::ServerChunkManager::OnChunkRemoved(const glm::ivec2& coord)
@@ -187,45 +231,20 @@ void game::ServerChunkManager::OnChunkRemoved(const glm::ivec2& coord)
     if (it == chunks_.end())
         return;
 
-    RemoveChunkCollision(it->second);
     chunks_.erase(it);
-}
-
-void game::ServerChunkManager::CreateChunkCollision(ServerChunkData& chunk_data)
-{
-    if (!chunk_data.col_mesh)
-        return;
-
-    // TODO: make class or use MapCollisionObject
-
-    btVector3 local_inertia(0, 0, 0);
-
-    chunk_data.col_body = std::make_unique<btRigidBody>(
-        btRigidBody::btRigidBodyConstructionInfo(0.0f, nullptr, chunk_data.col_mesh->GetShape(), local_inertia));
-
-    // trans
-    FarTransform trans{};
-    trans.position = chunk_data.center;
-
-    chunk_data.col_body->setWorldTransform(trans.ToBtTransform());
-
-    int col_mask = ~collision::OG_STATIC;
-
-    collision::SetObjectInfo(chunk_data.col_body.get(), collision::OT_UNDEFINED, col_mask, nullptr);
-    world_.GetBtWorld().addRigidBody(chunk_data.col_body.get(), collision::OG_STATIC, col_mask);
-}
-
-void game::ServerChunkManager::RemoveChunkCollision(ServerChunkData& chunk_data)
-{
-    if (!chunk_data.col_body)
-        return;
-
-    world_.GetBtWorld().removeRigidBody(chunk_data.col_body.get());
-    chunk_data.col_body.reset();
 }
 
 std::string game::ServerChunkManager::GetCachePath(const mg::ChunkParams& params) const
 {
     return "cache/chunk_" + std::to_string(params.cfg.seed) + "_" + std::to_string(params.coord.x) + "_" +
            std::to_string(params.coord.y) + ".bin";
+}
+
+void game::ServerChunkManager::CreateObjCollision(ServerChunkObjData& obj_data)
+{
+    if (!obj_data.model || obj_data.col)
+        return;
+
+    obj_data.col = std::make_unique<MapObjectCollision>(world_, obj_data.model, obj_data.objnum, obj_data.trans,
+                                                        MAPOBJ_DESTRUCTIBLE);
 }

@@ -36,6 +36,8 @@ game::World::World(const collision::DynamicsWorldInfo& col_info, const WorldInfo
     {
         throw std::runtime_error("Invalid world type");
     }
+
+    GetBtWorld().setForceUpdateAllAabbs(false);
 }
 
 void game::World::SendInitData(Player& player, net::OutMessage& msg)
@@ -806,7 +808,7 @@ void game::World::DestroyObject(net::ObjNum objnum, const MapObjectBreakInfo& in
     SendObjDestroyedMsg(objnum);
     destroyed_objs_.insert(objnum);
 
-    auto col = map_ ? map_->DestroyObj(objnum, info) : nullptr;
+    auto col = map_ ? map_->DestroyObj(objnum, info) : proc_ ? proc_->chunk_manager.DestroyObj(objnum, info) : nullptr;
     if (col)
     {
         DestructibleDestroyed(objnum, std::move(col));

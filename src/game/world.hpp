@@ -113,6 +113,7 @@ public:
 
     Entity* GetEntity(net::EntNum entnum);
 
+    bool IsObjDestroyed(net::ObjNum objnum) const { return destroyed_objs_.contains(objnum); }
     void RespawnObj(net::ObjNum objnum);
 
     const UseTarget* GetBestUseTarget(PlayerCharacter& character, UseTargetQueryResult& res);

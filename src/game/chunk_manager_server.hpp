@@ -1,18 +1,28 @@
 #pragma once
 
 #include "mapgen/chunk_manager.hpp"
+#include "map_object_collision.hpp"
 
 namespace game
 {
 
 class World;
 
+struct ServerChunkObjData
+{
+    FarTransform trans;
+    net::ObjNum objnum = 0;
+    std::shared_ptr<const assets::Model> model;
+    std::unique_ptr<MapObjectCollision> col;
+};
+
 struct ServerChunkData
 {
     glm::ivec2 coord{0};
     glm::dvec3 center{0.0};
-    std::shared_ptr<const collision::TriangleMesh> col_mesh;
-    std::unique_ptr<btRigidBody> col_body;
+    std::unique_ptr<MapObjectCollision> col;
+
+    std::vector<ServerChunkObjData> objs;
 };
 
 class ServerChunkManager : public mg::ChunkManager
@@ -23,7 +33,8 @@ public:
 
     void PregenerateAllChunks();
 
-    ~ServerChunkManager() override;
+    void SpawnObj(net::ObjNum objnum);
+    std::unique_ptr<MapObjectCollision> DestroyObj(net::ObjNum objnum, const MapObjectBreakInfo& info);
 
 protected:
     virtual void GetChunkParams(mg::ChunkParams& out_params) override;
@@ -36,11 +47,9 @@ protected:
     virtual void OnChunkRemoved(const glm::ivec2& coord) override;
 
 private:
-    void CreateChunkCollision(ServerChunkData& chunk_data);
-    void RemoveChunkCollision(ServerChunkData& chunk_data);
-
     std::string GetCachePath(const mg::ChunkParams& params) const;
 
+    void CreateObjCollision(ServerChunkObjData& obj_data);
 
 private:
     World& world_;

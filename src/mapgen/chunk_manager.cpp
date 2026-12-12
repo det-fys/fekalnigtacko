@@ -207,7 +207,7 @@ mg::ChunkGenData mg::ChunkManager::FinalizeChunk(const mg::ResourceSet& res, mg:
 {
     ChunkGenData gen_data{};
     gen_data.coord = chunk.coord;
-    // gen_data.lod = chunk.mgchunk.lod;
+    gen_data.lod = chunk.lod;
     gen_data.center = chunk.center;
     gen_data.aabb = chunk.aabb;
 
@@ -273,9 +273,7 @@ void mg::ChunkManager::CheckGeneratedChunk()
     auto gen_data = future_chunk_.get();
 
     auto& chunk_data = chunks_[gen_data.coord];
-    chunk_data.gen = std::move(gen_data);
     chunk_data.in_progress = false;
-    
-    OnChunkGenerated(chunk_data.gen);
+    OnChunkGenerated(gen_data);    
 }
 

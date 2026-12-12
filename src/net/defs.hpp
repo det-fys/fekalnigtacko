@@ -182,7 +182,7 @@ using NumClothes = uint8_t;
 using ClothesName = FixedStr<32>;
 
 // destructibles
-using ObjNum = uint16_t;
+using ObjNum = uint32_t;
 using ObjCount = ObjNum;
 
 using NumTexels = uint16_t;

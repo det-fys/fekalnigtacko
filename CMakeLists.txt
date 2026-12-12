@@ -89,6 +89,7 @@ set(COMMON_SOURCES
     "src/game/human_character.cpp"
     "src/game/item_instance.cpp"
     "src/game/mapinstance.cpp"
+    "src/game/map_object_collision.cpp"
     "src/game/marker.cpp"
     "src/game/npc_character.cpp"
     "src/game/openworld.cpp"
