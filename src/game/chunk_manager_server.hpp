@@ -2,6 +2,7 @@
 
 #include "mapgen/chunk_manager.hpp"
 #include "map_object_collision.hpp"
+#include "chunk_compound_collision.hpp"
 
 namespace game
 {
@@ -14,6 +15,7 @@ struct ServerChunkObjData
     net::ObjNum objnum = 0;
     std::shared_ptr<const assets::Model> model;
     std::unique_ptr<MapObjectCollision> col;
+    bool is_in_compound = false;
 };
 
 struct ServerChunkData
@@ -23,6 +25,8 @@ struct ServerChunkData
     std::unique_ptr<MapObjectCollision> col;
 
     std::vector<ServerChunkObjData> objs;
+
+    std::unique_ptr<ChunkCompoundCollision> compound_col;
 };
 
 class ServerChunkManager : public mg::ChunkManager

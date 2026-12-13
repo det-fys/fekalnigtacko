@@ -870,14 +870,19 @@ struct NotMeNotMyRideAndNotOtherPassengersOfMyRideClosestRayResultCallback : pub
     }
 
     game::HumanCharacter* me = nullptr;
-    int triangle_idx = 0;
+    int triangle_idx = -1;
+    int subshape_idx = -1;
 
     virtual btScalar addSingleResult(btCollisionWorld::LocalRayResult& rayResult, bool normalInWorldSpace) override
     {
         if (IsMeOrMyRideOrOtherPassengerOfMyRide(me, rayResult.m_collisionObject))
             return rayResult.m_hitFraction;
-        
-        triangle_idx = rayResult.m_localShapeInfo ? rayResult.m_localShapeInfo->m_triangleIndex : -1;
+               
+        if (rayResult.m_localShapeInfo)
+        {
+            triangle_idx = rayResult.m_localShapeInfo->m_triangleIndex;
+            subshape_idx = rayResult.m_localShapeInfo->m_shapePart;
+        }
 
         return Super::addSingleResult(rayResult, normalInWorldSpace);
     }
@@ -931,14 +936,15 @@ const btCollisionObject* game::World::TraceBulletInternal(const glm::dvec3& star
         if (shape)
         {
             *out_hit_material = collision::GetShapeMaterial(*shape);
+            auto shape_info = collision::GetShapeInfo(*shape);
 
-            // try to get triangle material
-            if (cb.triangle_idx >= 0)
+            if (shape_info)
             {
-                auto shape_info = collision::GetShapeInfo(*shape);
-                if (shape_info && shape_info->triangle_materials.size() > cb.triangle_idx)
+                // try to get triangle material
+                // TODO: this is not working for compound :///// but all are wood anyways :))))
+                if (cb.triangle_idx >= 0 && cb.triangle_idx < shape_info->submaterials.size())
                 {
-                    *out_hit_material = shape_info->triangle_materials[cb.triangle_idx];
+                    *out_hit_material = shape_info->submaterials[cb.triangle_idx];
                 }
             }
         }

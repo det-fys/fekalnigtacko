@@ -48,7 +48,9 @@ inline Material GetMaterialByName(const std::string& name)
 
 struct ShapeInfo
 {
-    std::span<Material> triangle_materials; 
+    bool is_triangle_mesh = false;
+    bool is_compound = false;
+    std::span<Material> submaterials; 
 };
 
 inline void SetShapeMaterial(btCollisionShape& shape, Material material)

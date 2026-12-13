@@ -25,6 +25,7 @@ void collision::TriangleMesh::Build()
 {
 	bt_shape_ = std::make_unique<btBvhTriangleMeshShape>(&bt_mesh_, true, true);
 
-	shape_info_.triangle_materials = tri_materials_;
+	shape_info_.is_triangle_mesh = true;
+	shape_info_.submaterials = tri_materials_;
 	SetShapeInfo(*bt_shape_, &shape_info_);
 }

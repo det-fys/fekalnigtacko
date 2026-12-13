@@ -66,6 +66,7 @@ set(COMMON_SOURCES
     "src/collision/trianglemesh.cpp"
     "src/game/camera_controller.cpp"
     "src/game/character_anim_state.cpp"
+    "src/game/chunk_compound_collision.cpp"
     "src/game/deform_grid.cpp"
     "src/game/skeletoninstance.cpp"
     "src/net/msg_producer.cpp"

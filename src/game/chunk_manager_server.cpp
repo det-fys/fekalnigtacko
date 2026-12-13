@@ -209,6 +209,9 @@ void game::ServerChunkManager::OnChunkGenerated(const mg::ChunkGenData& gen_data
     // add objs
     chunk_data.objs.clear();
     chunk_data.objs.resize(gen_data.objs.size());
+    
+    auto compound_col = std::make_unique<ChunkCompoundCollision>(world_.GetBtWorld(), gen_data.center);
+
     for (uint32_t i = 0; i < gen_data.objs.size(); ++i)
     {
         const auto& gen_obj = gen_data.objs[i];
@@ -218,11 +221,45 @@ void game::ServerChunkManager::OnChunkGenerated(const mg::ChunkGenData& gen_data
         obj_data.model = gen_obj.model;
         obj_data.objnum = EncodeChunkObjNum(gen_data.coord, i);
 
+        if (!obj_data.model)
+            continue;
+
+        // add undestructible objects to compound collision if possible
+        if (compound_col->AddObject(*obj_data.model, obj_data.trans))
+        {
+            obj_data.is_in_compound = true;
+            continue; // added to compound collision, dont create individual collision
+        }
+
+        //auto cshape = obj_data.model->GetColShape();
+        //if (!cshape)
+        //    continue;
+
+        //auto rel_trans = obj_data.trans;
+        //rel_trans.position -= gen_data.center; // relative to chunk center
+        //compound_shape->addChildShape(rel_trans.ToBtTransform(), cshape);
+
         if (!world_.IsObjDestroyed(obj_data.objnum))
         {
             CreateObjCollision(obj_data);
         }
     }
+
+    if (compound_col->AddToWorld())
+    {
+        chunk_data.compound_col = std::move(compound_col);
+    }
+
+    //chunk_data.compound_shape = std::move(compound_shape);
+    //chunk_data.compound_col = std::make_unique<btRigidBody>(0, nullptr, chunk_data.compound_shape.get());
+
+    //FarTransform compound_trans{};
+    //compound_trans.position = gen_data.center;
+    //chunk_data.compound_col->setWorldTransform(compound_trans.ToBtTransform());
+
+    //collision::SetObjectInfo(chunk_data.compound_col.get(), collision::OT_UNDEFINED, 0, nullptr);
+
+    //world_.GetBtWorld().addRigidBody(chunk_data.compound_col.get(), collision::OG_STATIC, ~collision::OG_STATIC);
 }
 
 void game::ServerChunkManager::OnChunkRemoved(const glm::ivec2& coord)
@@ -242,7 +279,7 @@ std::string game::ServerChunkManager::GetCachePath(const mg::ChunkParams& params
 
 void game::ServerChunkManager::CreateObjCollision(ServerChunkObjData& obj_data)
 {
-    if (!obj_data.model || obj_data.col)
+    if (!obj_data.model || obj_data.col || obj_data.is_in_compound)
         return;
 
     obj_data.col = std::make_unique<MapObjectCollision>(world_, obj_data.model, obj_data.objnum, obj_data.trans,
