@@ -142,12 +142,15 @@ game::Entity* game::World::GetEntity(net::EntNum entnum)
 
 void game::World::RespawnObj(net::ObjNum objnum)
 {
-    if (destroyed_objs_.erase(objnum) > 0)
-    {
-        if (map_)
-            map_->SpawnObj(objnum);
-        SendObjRespawnedMsg(objnum);
-    }
+    if (destroyed_objs_.erase(objnum) == 0)
+        return;
+
+    if (map_)
+        map_->SpawnObj(objnum);
+    else if (proc_)
+        proc_->chunk_manager.SpawnObj(objnum);
+    
+    SendObjRespawnedMsg(objnum);
 }
 
 const game::UseTarget* game::World::GetBestUseTarget(PlayerCharacter& character, UseTargetQueryResult& res)
