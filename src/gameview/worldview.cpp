@@ -14,6 +14,7 @@
 #include "gui/loading_screen.hpp"
 #include "utils/cvars.hpp"
 #include "mapgen/map_layout_sync.hpp"
+#include "gui/misc.hpp"
 
 CVAR_CL(uint8_t, wv_chunk_distance, CV_SAVE, 5, 0, 8);
 
@@ -135,10 +136,21 @@ void game::view::WorldView::Update(const UpdateInfo& info)
     UpdateBeams();
     audioplayer_.Update();
     emitter_.Update(info.delta_time);
+
+    if (fade_in_ > 0.0f)
+    {
+        fade_in_ -= info.delta_time;
+    }
 }
 
 void game::view::WorldView::Draw(const DrawArgs& args)
 {
+    if (fade_in_ > 0.0f)
+    {
+        constexpr float fade_duration = 0.5f;
+        gui::DrawFade(args.gui, glm::clamp(fade_in_ / fade_duration, 0.0f, 1.0f));
+    }
+
     if (map_ && !map_->IsLoaded())
     {
         gui::DrawLoadingScreen(args.gui, map_->GetLoadingPercent());

@@ -114,6 +114,7 @@ private:
     std::unique_ptr<WorldEnv> env_;
 
     float time_ = 0.0f;
+    float fade_in_ = 1.0f;
     
     float daytime0_ = 0.0f;
     float daytime1_ = 0.0f;
