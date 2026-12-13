@@ -14,7 +14,7 @@ option(DOUBLE_PRECISION_PHYSICS "Use double precision for bullet" ON)
 # Version
 # ------------------------------------------------------------------------------
 execute_process(
-    COMMAND git describe --tags --always --dirty
+    COMMAND git describe --tags --always
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     OUTPUT_VARIABLE PROJECT_VERSION_GIT
     OUTPUT_STRIP_TRAILING_WHITESPACE
