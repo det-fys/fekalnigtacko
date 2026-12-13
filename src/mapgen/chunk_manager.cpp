@@ -173,7 +173,11 @@ void mg::ChunkManager::ScheduleChunkUpdate(const glm::ivec2& coord, uint32_t lod
     params.lod = lod;
     GetChunkParams(params);
 
+#ifdef SERVER
+    bool measure_time = false;
+#else
     bool measure_time = true;
+#endif // SERVER
 
     auto func = [this, params = std::move(params), measure_time]() mutable {
         auto start_time = std::chrono::high_resolution_clock::now();
