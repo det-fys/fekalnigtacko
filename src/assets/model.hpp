@@ -70,6 +70,7 @@ struct ModelDescriptor
     std::vector<std::string> weight_groups;
     std::vector<float> vertex_weights;
     std::map<std::string, Graph> graphs;
+    std::vector<glm::vec3> hull_verts;
 };
 
 class Model : public Asset

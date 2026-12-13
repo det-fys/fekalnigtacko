@@ -68,7 +68,8 @@ assets::Model::Model(ModelDescriptor desc)
     {
         auto temp_hull = std::make_unique<btConvexHullShape>();
 
-        for (const auto& v : vertices_.positions)
+        const auto& hull_verts = desc.hull_verts.empty() ? vertices_.positions : desc.hull_verts;
+        for (const auto& v : hull_verts)
         {
             auto offset_pos = v - col_offset_;
             temp_hull->addPoint(btVector3(offset_pos.x, offset_pos.y, offset_pos.z), false);
@@ -349,6 +350,12 @@ std::shared_ptr<assets::Model> assets::Model::LoadFromFile(const std::string& fi
             iss >> from_idx >> to_idx;
 
             graph_edges.emplace_back(from_idx, to_idx);
+        }
+        else if (command == "chv")
+        {
+            glm::vec3 v;
+            iss >> v.x >> v.y >> v.z;
+            desc.hull_verts.emplace_back(v);
         }
         else
         {
