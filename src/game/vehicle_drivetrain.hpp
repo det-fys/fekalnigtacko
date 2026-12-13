@@ -19,6 +19,8 @@ struct VehicleEngine
     std::array<VehicleEngineTorqueCurvePoint, 16> torque_curve;
     size_t num_torque_curve_points = 0;
 
+    float peek_torque = 0.0f;
+
     float idle_rpm = 800.0f;
     float max_rpm = 7000.0f;
 

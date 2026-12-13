@@ -100,17 +100,18 @@ void VehiclePhysics::SetTuning(const VehicleTuningContext& tuning)
     tc[9] = {6000.0f, 130.0f};
     tc[10] = {6500.0f, 0.0f};
     engine_.num_torque_curve_points = 11;
+    engine_.peek_torque = 210.0f;
 
     engine_.idle_rpm = 800.0f;
     engine_.max_rpm = 6000.0f;
 
     engine_.inertia = 0.22f;
 
-    //for (auto& point : tc)
-    //{
-    //    constexpr float torque_scale = 0.6f;
-    //    point.torque *= torque_scale;
-    //}
+    const float torque_scale = tuning.engine_force / 3200.0f;
+    for (auto& point : tc)
+    {
+        point.torque *= torque_scale;
+    }
 
     auto& gears = transmission_.gear_ratios;
     gears[0] = -3.55f;
@@ -398,7 +399,8 @@ void VehiclePhysics::UpdateDrivetrain(float dt)
     engine_rpm_ = glm::mix(free_rpm, std::max(engine_.idle_rpm, coupled_rpm), coupling_alpha);
 
     // 6. Calculate output torque.
-    float engine_torque = engine_.GetTorqueAtRPM(engine_rpm_) * effective_throttle;
+    float engine_torque =
+        (current_speed_ < 3.0f ? engine_.peek_torque : engine_.GetTorqueAtRPM(engine_rpm_)) * effective_throttle;
 
     // Simple rev limiter.
     if (engine_rpm_ >= engine_.max_rpm)
