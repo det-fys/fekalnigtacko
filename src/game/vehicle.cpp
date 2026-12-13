@@ -214,14 +214,14 @@ void game::Vehicle::ProcessInput()
     
     physics_->SetInput(input);
 
-    if (new_in & (1 << VIN_SHIFT_UP))
-    {
-        physics_->Shift(1);
-    }
-    else if (new_in & (1 << VIN_SHIFT_DOWN))
-    {
-        physics_->Shift(-1);
-    }
+    //if (new_in & (1 << VIN_SHIFT_UP))
+    //{
+    //    physics_->Shift(1);
+    //}
+    //else if (new_in & (1 << VIN_SHIFT_DOWN))
+    //{
+    //    physics_->Shift(-1);
+    //}
 
 }
 
