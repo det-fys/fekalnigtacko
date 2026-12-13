@@ -115,6 +115,8 @@ class Model:
     height_tris: list[tuple[int, int, int]]
     weight_groups: list[str]
     weight_group_map: dict[str, int]
+    graphs: list[Graph]
+    hull_verts: list[tuple[float, float, float]]
 
     def __init__(self, skeleton=None):
         self.skeleton = skeleton
@@ -132,6 +134,8 @@ class Model:
         self.height_tris = []
         self.weight_groups = []
         self.weight_group_map = {}
+        self.graphs = []
+        self.hull_verts = []
 
     def add_vertex(self, vertex: Vertex) -> int:
         if vertex in self.vertex_map:
@@ -630,6 +634,13 @@ class Exporter:
             else:
                 graph.add_edge(v1, v2)
 
+    @staticmethod
+    def add_mesh_verts_to_hull(obj, model: Model):
+        mesh = obj.data
+        for v in mesh.vertices:
+            pos = tuple(c for c in v.co)
+            model.hull_verts.append(pos)
+
     def rad2deg(self, rad: float) -> float:
         return rad * (180.0 / 3.141592653589793)
 
@@ -669,6 +680,18 @@ class Exporter:
 
             for wg_name in model.weight_groups:
                 f.write(f"wg {wg_name}\n")
+
+            # graphs
+            for graph in model.graphs:
+                f.write(f"graph {graph.name}\n")
+                for node in graph.nodes:
+                    f.write(f"n {node.pos[0]} {node.pos[1]} {node.pos[2]}\n")
+                for edge in graph.edges:
+                    f.write(f"e {edge.nodes[0]} {edge.nodes[1]}\n")
+
+            # hull
+            for v in model.hull_verts:
+                f.write(f"chv {v[0]} {v[1]} {v[2]}\n")
 
             for v in model.vertices:
                 color_str = f" {v.color[0]} {v.color[1]} {v.color[2]}" if v.color else ""
@@ -862,7 +885,13 @@ class Exporter:
                 model.locations.append((obj_name, trans))
             elif type == "H":
                 self.add_heightmesh_to_model(obj, model)
-
+            elif type == "GRAPH":
+                graph = Graph(obj_name)
+                self.add_mesh_to_graph(obj, graph)
+                model.graphs.append(graph)
+            elif type == "CM":
+                self.add_mesh_verts_to_hull(obj, model)
+        
         # collect weight groups
         for mesh in meshes:
             for group in mesh.vertex_groups:
