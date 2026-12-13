@@ -117,7 +117,7 @@ private:
     World* world_ = nullptr;
     World* known_world_ = nullptr;
     std::set<net::EntNum> known_ents_;
-    int64_t last_env_time_ = 0;
+    int64_t last_env_time_ = -10000;
 
     // procedural world
     std::optional<glm::ivec2> current_chunk_;

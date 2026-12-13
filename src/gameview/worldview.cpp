@@ -260,6 +260,12 @@ bool game::view::WorldView::ProcessEnvMsg(net::InMessage& msg)
     if (daytime1_ < daytime0_)
         daytime0_ -= 24.0f;
 
+    // limit to avoid weird transition
+    constexpr float max_interp_time = 0.5f;
+    if (daytime1_ - daytime0_ > max_interp_time)
+    {
+        daytime0_ = daytime1_;
+    }
 
     return true;
 }
