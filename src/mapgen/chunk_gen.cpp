@@ -1123,11 +1123,16 @@ void mg::ChunkGenerator::GenerateForest()
         height -= 1.0f;
 
         // random params
-        auto type_vals = glm::vec3(Random01(rng), Random01(rng), Random01(rng));
+        auto type0 = Random01(rng);
+        auto type1 = Random01(rng);
+        auto type2 = Random01(rng);
         auto scale = glm::mix(0.5f, 1.0f, Random01(rng));
         auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), Random01(rng));
         auto brightness = glm::mix(0.85f, 1.0f, Random01(rng));
-        auto color_variation = glm::vec3(Random01(rng), Random01(rng), Random01(rng)) * 0.1f + 0.9f;
+        auto color0 = Random01(rng);
+        auto color1 = Random01(rng);
+        auto color2 = Random01(rng);
+        auto color_variation = glm::vec3(color0, color1, color2) * 0.1f + 0.9f;
 
         if (tile->forest_level == 0 || tile->obstruction_level >= 31)
             continue;
@@ -1135,7 +1140,7 @@ void mg::ChunkGenerator::GenerateForest()
         if (tile->height < 12.0f)
             continue;
 
-        if (type_vals[0] < 0.15f)
+        if (type0 < 0.15f)
             continue; // skip some for variety
 
         auto bush_chance = 0.3f;
@@ -1154,12 +1159,12 @@ void mg::ChunkGenerator::GenerateForest()
 
         std::span<uint32_t> model_group;
 
-        if (type_vals[1] < bush_chance)
+        if (type1 < bush_chance)
         {
             model_group = bush_model_indices;
             scale *= 1.7f;
         }
-        else if (type_vals[1] < (bush_chance + deciduous_chance))
+        else if (type1 < (bush_chance + deciduous_chance))
         {
             model_group = deciduous_model_indices;
         }
@@ -1173,7 +1178,7 @@ void mg::ChunkGenerator::GenerateForest()
             }
         }
 
-        auto model_idx = model_group[static_cast<size_t>(type_vals[2] * 1000000.0f) % model_group.size()];
+        auto model_idx = model_group[static_cast<size_t>(type2 * 1000000.0f) % model_group.size()];
 
         auto obj_pos = glm::dvec3(pos, height);
 
@@ -1251,7 +1256,10 @@ void mg::ChunkGenerator::GenerateGrass()
         auto scale = glm::mix(1.1f, 1.5f, Random01(rng));
         auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), Random01(rng));
         auto z_offset = glm::mix(0.0f, 0.1f, Random01(rng));
-        auto color_variation = glm::vec3(Random01(rng), Random01(rng), Random01(rng)) * 0.1f + 0.95f;
+        auto color0 = Random01(rng);
+        auto color1 = Random01(rng);
+        auto color2 = Random01(rng);
+        auto color_variation = glm::vec3(color0, color1, color2) * 0.1f + 0.95f;
 
         if (tile->obstruction_level > 200 || tile->vegetation_type == VEGETATION_NONE)
             continue; // skip grass in forest or obstruction
