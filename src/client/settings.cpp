@@ -8,52 +8,23 @@
 
 #include "net/inmessage.hpp"
 #include "net/outmessage.hpp"
-
 #include "utils/cvars.hpp"
+#include "utils/files.hpp"
 
 static uint32_t settings_version = 1;
 
 CVAR_CL(float, save_interval, CV_NONE, 1.0f, 0.0f);
 
-static std::vector<char> LoadFile(const std::string& filename)
-{
-    std::ifstream file(filename, std::ios::binary | std::ios::ate);
-
-    if (!file)
-        return {}; // empty
-
-    const std::streamsize size = file.tellg();
-    file.seekg(0, std::ios::beg);
-
-    std::vector<char> buffer(static_cast<size_t>(size));
-
-    if (!file.read(buffer.data(), size))
-        throw std::runtime_error("Failed to read file: " + filename);
-
-    return buffer;
-}
-
-static void SaveFile(const std::string& filename, const std::vector<char>& data)
-{
-    std::ofstream file(filename, std::ios::binary);
-
-    if (!file)
-        throw std::runtime_error("Failed to open file for writing: " + filename);
-
-    file.write(data.data(), static_cast<std::streamsize>(data.size()));
-
-    if (!file)
-        throw std::runtime_error("Failed to write file: " + filename);
-}
-
-Settings::Settings(const std::string& path) : path_(path) {}
+Settings::Settings() {}
 
 using SaveKey = net::FixedStr<128>;
 using SaveValue = net::FixedStr<1024>;
 
+constexpr const char* SETTINGS_PATH = "client.sav";
+
 void Settings::Load() const
 {
-    auto data = LoadFile(path_);
+    auto data = fs::ReadFileAsString(SETTINGS_PATH);
     if (data.empty())
         return;
 
@@ -120,5 +91,5 @@ void Settings::Save() const
         return false; // continue
     }, CV_SAVE);
 
-    SaveFile(path_, data);
+    fs::WriteFile(SETTINGS_PATH, std::string_view(data.data(), data.size()));
 }
