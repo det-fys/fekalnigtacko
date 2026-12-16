@@ -41,6 +41,11 @@ float SignedDistanceToLine(const glm::vec2& p0, const glm::vec2& p1, const glm::
     return cross / glm::length(seg);
 }
 
+float Random01(std::mt19937& rng)
+{
+    return static_cast<float>(rng() >> 8) * (1.0f / 16777216.0f);
+}
+
 using namespace mg;
 
 struct PoissonCellData
@@ -1099,8 +1104,11 @@ void mg::ChunkGenerator::GenerateForest()
     std::array<uint32_t, 2> bush_model_indices = {res_.GetModels().GetIndexByName("bush1"),
                                                   res_.GetModels().GetIndexByName("bush2")};
 
-    std::mt19937 rng(params_.cfg.seed + params_.coord.x * 73856093 + params_.coord.y * 19349663);
-    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+
+    uint32_t rng_seed = static_cast<uint32_t>(params_.cfg.seed) + static_cast<uint32_t>(params_.coord.x) * 73856093U +
+                        static_cast<uint32_t>(params_.coord.y) * 19349663U;
+
+    std::mt19937 rng(rng_seed);
 
     for (const auto& pos : tree_positions)
     {
@@ -1115,11 +1123,11 @@ void mg::ChunkGenerator::GenerateForest()
         height -= 1.0f;
 
         // random params
-        auto type_vals = glm::vec3(dist(rng), dist(rng), dist(rng));
-        auto scale = glm::mix(0.5f, 1.0f, dist(rng));
-        auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), dist(rng));
-        auto brightness = glm::mix(0.85f, 1.0f, dist(rng));
-        auto color_variation = glm::vec3(dist(rng), dist(rng), dist(rng)) * 0.1f + 0.9f;
+        auto type_vals = glm::vec3(Random01(rng), Random01(rng), Random01(rng));
+        auto scale = glm::mix(0.5f, 1.0f, Random01(rng));
+        auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), Random01(rng));
+        auto brightness = glm::mix(0.85f, 1.0f, Random01(rng));
+        auto color_variation = glm::vec3(Random01(rng), Random01(rng), Random01(rng)) * 0.1f + 0.9f;
 
         if (tile->forest_level == 0 || tile->obstruction_level >= 31)
             continue;
@@ -1210,8 +1218,10 @@ void mg::ChunkGenerator::GenerateGrass()
         },
         [&](glm::dvec2 pos) { return true; });
 
-    std::mt19937 rng(grass_seed + params_.coord.x * 73856093 + params_.coord.y * 19349663);
-    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    uint32_t rng_seed = static_cast<uint32_t>(params_.cfg.seed ^ 0x624550DD) + static_cast<uint32_t>(params_.coord.x) * 73856093U +
+                        static_cast<uint32_t>(params_.coord.y) * 19349663U;
+
+    std::mt19937 rng(rng_seed);
 
     std::array<uint32_t, 5> grass_mesh_ids = {
         res_.GetMeshes().GetIndexByName("grass4"), res_.GetMeshes().GetIndexByName("grass2"),
@@ -1236,12 +1246,12 @@ void mg::ChunkGenerator::GenerateGrass()
             continue;
 
         // random vals
-        auto cull = dist(rng);
+        auto cull = Random01(rng);
         auto mesh_idx_raw = rng();
-        auto scale = glm::mix(1.1f, 1.5f, dist(rng));
-        auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), dist(rng));
-        auto z_offset = glm::mix(0.0f, 0.1f, dist(rng));
-        auto color_variation = glm::vec3(dist(rng), dist(rng), dist(rng)) * 0.1f + 0.95f;
+        auto scale = glm::mix(1.1f, 1.5f, Random01(rng));
+        auto angle_z = glm::mix(0.0f, glm::two_pi<float>(), Random01(rng));
+        auto z_offset = glm::mix(0.0f, 0.1f, Random01(rng));
+        auto color_variation = glm::vec3(Random01(rng), Random01(rng), Random01(rng)) * 0.1f + 0.95f;
 
         if (tile->obstruction_level > 200 || tile->vegetation_type == VEGETATION_NONE)
             continue; // skip grass in forest or obstruction
