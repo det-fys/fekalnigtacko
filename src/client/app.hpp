@@ -85,7 +85,7 @@ struct DevMode
 class App : public net::ClientInterfaceCallback, public gfx::Scene, public InputReceiver
 {
 public:
-    App(const std::string& settings_path);
+    App();
 
     // ClientInterfaceCallback
     virtual void OnClientConnect() override;

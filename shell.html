@@ -153,8 +153,8 @@
             document.getElementById("loginform").style = "display:none";
             document.getElementById("canvas").style = "";
 
-            FS.mkdir('/persistent');
-            FS.mount(IDBFS, { "autoPersist": true }, '/persistent');
+            FS.mkdir('/save');
+            FS.mount(IDBFS, { "autoPersist": true }, '/save');
             FS.syncfs(true, (err) => {
                 if (err) {
                     console.error(err);

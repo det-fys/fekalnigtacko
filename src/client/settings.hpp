@@ -5,7 +5,7 @@
 class Settings
 {
 public:
-    Settings(const std::string& path);
+    Settings();
 
     void Load() const;
 
@@ -13,7 +13,6 @@ public:
     void Save() const;
 
 private:
-    std::string path_;
     float last_save_time_ = 0.0f;
 
 };

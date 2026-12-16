@@ -66,11 +66,9 @@ static const std::map<KeyCode, game::PlayerInputType> s_inputmap = {
     { KEY_F2, game::IN_MENU },
 };
 
-App::App(const std::string& settings_path)
-    : settings_(settings_path), gui_(assets::AssetManager::GetInstance().Get<gui::Font>("comic32")),
-      chat_(gui_, time_)
+App::App() : gui_(assets::AssetManager::GetInstance().Get<gui::Font>("comic32")), chat_(gui_, time_)
 {
-	std::cout << "Initializing App..." << std::endl;
+    std::cout << "Initializing App..." << std::endl;
     AddChatMessage("fekální gtačko " FEKAL_VERSION);
 
 
