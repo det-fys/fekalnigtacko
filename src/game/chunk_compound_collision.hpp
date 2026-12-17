@@ -16,7 +16,7 @@ public:
     DELETE_COPY_MOVE(ChunkCompoundCollision)
 
     // does not keep model shape alive -> model must be kept alive by caller!!
-    bool AddObject(const assets::Model& model, FarTransform trans);
+    bool AddObject(const assets::Model& model, const FarTransform& trans);
 
     bool AddToWorld();
 

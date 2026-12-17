@@ -5,7 +5,7 @@ game::ChunkCompoundCollision::ChunkCompoundCollision(btDynamicsWorld& bt_world, 
 {
 }
 
-bool game::ChunkCompoundCollision::AddObject(const assets::Model& model, FarTransform trans)
+bool game::ChunkCompoundCollision::AddObject(const assets::Model& model, const FarTransform& trans)
 {
     auto col_type = model.GetParam("destr_type");
     if (!col_type)
