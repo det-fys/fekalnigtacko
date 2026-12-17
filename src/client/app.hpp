@@ -129,10 +129,8 @@ private:
     void Update();
     void Draw();
     void SwitchDevMode();
-
     void ShowDevMode();
 
-    void OpenSettings();
     void UpdateVolume();
 
     void UpdateSession();
@@ -155,8 +153,13 @@ private:
     void ProcessServerCmd(CmdLineStream& line);
     void ProcessConnectOrDisconnectCmd(CmdLineStream& line, bool connect);
 
-private:
+    void ChangeLocalServerState(bool run);
+    void ChangeConnectState(bool connect);
 
+    void ToggleMenu();
+    void OpenSettings();
+
+private:
     Settings settings_;
 
     float time_ = 0.0f;

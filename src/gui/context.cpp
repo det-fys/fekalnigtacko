@@ -18,7 +18,8 @@ static gfx::MeshDescriptor GetMeshDesc()
     return desc;
 }
 
-gui::Context::Context(std::shared_ptr<const Font> default_font) : mesh_(GetMeshDesc()), font_(std::move(default_font))
+gui::Context::Context(const float& time, std::shared_ptr<const Font> default_font)
+    : time_(time), mesh_(GetMeshDesc()), font_(std::move(default_font))
 {
     white_tex_ = assets::AssetManager::GetInstance().Get<gfx::Texture>("white");
 }

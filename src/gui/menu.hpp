@@ -26,6 +26,7 @@ struct DrawMenuItemArgs
     glm::vec2 pos;
     glm::vec2 size;
     bool focused;
+    float focus_time;
 
     DrawMenuItemArgs(Context& ctx) : ctx(ctx) {}
 };
@@ -47,7 +48,7 @@ public:
     void Clear();
 
     void Draw(Context& ctx, const glm::vec2& pos) const;
-    void Input(MenuInput in);
+    void Input(MenuInput in, float time);
 
     void SetTitle(std::string title);
     void SetItemSize(const glm::vec2& itemsize) { itemsize_ = itemsize;  }
@@ -65,7 +66,7 @@ protected:
     virtual void OnExit() {}
 
 private:
-    void SwitchFocus(int dir);
+    void SwitchFocus(int dir, float time);
 
     void UpdateScroll();
 
@@ -77,18 +78,20 @@ private:
     size_t max_items_ = 15;
     size_t scroll_ = 0;
 
+    float focus_switch_time_ = 0.0f;
 };
 
 class MenuItem
 {
 public:
     constexpr static uint32_t COLOR_INACTIVE = 0xFFFFFFFF;
+    constexpr static uint32_t COLOR_INACTIVE2 = 0xFFCCCCCC;
     constexpr static uint32_t COLOR_FOCUSED = 0xFF00FFFF;
 
     MenuItem() = default;
 
     virtual void Draw(const DrawMenuItemArgs& args) const {}
-    virtual void Input(MenuInput in) {}
+    virtual void Input(MenuInput in, float time) {}
 
     const glm::vec2& GetSize() const { return size_; }
 
@@ -107,12 +110,14 @@ public:
     ButtonMenuItem(std::string text);
 
     virtual void Draw(const DrawMenuItemArgs& args) const override;
-    virtual void Input(MenuInput in) override;
+    virtual void Input(MenuInput in, float time) override;
 
     void SetClickCallback(std::function<void()> click_cb);
 
     void SetText(std::string text) { text_ = std::move(text); }
     void SetText2(std::string text2) { text2_ = std::move(text2); }
+
+    void SetCentered(bool centered) { centered_ = centered; }
 
     virtual ~ButtonMenuItem() = default;
 
@@ -122,6 +127,8 @@ protected:
 
 private:
     std::function<void()> click_cb_;
+
+    bool centered_ = false;
 };
 
 class SelectMenuItem : public ButtonMenuItem
@@ -132,17 +139,18 @@ public:
     SelectMenuItem(std::string text);
 
     virtual void Draw(const DrawMenuItemArgs& args) const override;
-    virtual void Input(MenuInput in) override;
+    virtual void Input(MenuInput in, float time) override;
 
-    void SetSwitchCallback(std::function<void(int)> switch_cb);
+    void SetSwitchCallback(std::function<bool(int)> switch_cb);
     void SetSelectionText(std::string select_text) { select_text_ = std::move(select_text); }
 
     virtual ~SelectMenuItem() = default;
 
 protected:
     std::string select_text_;
-    std::function<void(int)> switch_cb_;
+    std::function<bool(int)> switch_cb_;
 
+    float switch_time_ = 0.0f;
 };
 
 

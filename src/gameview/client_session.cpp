@@ -435,7 +435,7 @@ bool game::view::ClientSession::ProcessMenuInput(game::PlayerInputType in)
     if (!InputToMenuInput(in, mi))
         return false;
 
-    remote_menus_.back()->Input(mi);
+    remote_menus_.back()->Input(mi, app_.GetTime());
     return true;
 }
 

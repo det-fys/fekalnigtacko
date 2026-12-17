@@ -66,7 +66,7 @@ static const std::map<KeyCode, game::PlayerInputType> s_inputmap = {
     { KEY_F2, game::IN_MENU },
 };
 
-App::App() : gui_(assets::AssetManager::GetInstance().Get<gui::Font>("comic32")), chat_(gui_, time_)
+App::App() : gui_(time_, assets::AssetManager::GetInstance().Get<gui::Font>("comic32")), chat_(gui_, time_)
 {
     std::cout << "Initializing App..." << std::endl;
     AddChatMessage("fekální gtačko " FEKAL_VERSION);
@@ -181,7 +181,14 @@ void App::Draw(const gfx::DrawContext& ctx)
 
 gfx::Environment App::GetSceneEnvironment()
 {
-    return session_ ? session_->GetEnv() : gfx::Environment{};
+    if (session_)
+        return session_->GetEnv();
+
+	gfx::Environment env{};
+    env.clear_color = glm::vec3(0.06f);
+    //float t = glm::abs(glm::sin(time_ * 0.5f));
+    //env.clear_color = glm::mix(glm::vec3(0.2f, 0.15f, 0.0f) ,glm::vec3(0.05f) , t);
+    return env;
 }
 
 float App::GetMapChunkSize()
@@ -199,18 +206,14 @@ void App::Input(game::PlayerInputType in, bool pressed, bool repeated)
 {
 	if (in == game::IN_MENU && pressed)
 	{
-		if (!menu_)
-			OpenSettings();
-		else
-			menu_.reset();
-
+		ToggleMenu();
 		return;
 	}
 
 	gui::MenuInput mi;
 	if (menu_ && pressed && InputToMenuInput(in, mi))
 	{
-		menu_->Input(mi);
+		menu_->Input(mi, time_);
 		return;
 	}
 
@@ -469,60 +472,6 @@ void App::SwitchDevMode()
 
 		dev_mode_first_frame_ = true;
     }
-}
-
-static void AddSlider(gui::Menu& menu, std::string text, int& value, int min, int max, std::function<void()> changed)
-{
-	auto& slider = menu.Add<gui::SelectMenuItem>(std::move(text));
-	auto on_switch = [&slider, &value, min, max, changed] (int v) {
-		value += v;
-		
-		// clamp
-		if (value < min)
-			value = min;
-		else if (value > max)
-			value = max;
-
-		slider.SetSelectionText(std::to_string(value) + " %");
-		changed();
-	};
-
-	slider.SetSwitchCallback(on_switch);
-	on_switch(0);
-}
-
-static void CreatePercentSlider(gui::Menu& menu, std::string text, const std::string& cvar_name, float max)
-{
-    auto cvar = dynamic_cast<CVar<float>*>(&CVarRegistry::GetClientInstance().GetCVar(cvar_name));
-	if (!cvar)
-		return; // not float cvar
-
-	float current_value = cvar->Get();
-	int percent = glm::clamp(static_cast<int>(glm::round(current_value * 100.0f / max)), 0, 100);
-
-	auto& slider = menu.Add<gui::SelectMenuItem>(std::move(text));
-	slider.SetSelectionText(std::to_string(percent) + " %");
-
-	slider.SetSwitchCallback([&slider, cvar, max, percent](int v) mutable {
-		if (v == 0 || (percent <= 0 && v < 0) || (percent >= 100 && v > 0))
-			return;
-
-		percent += v;
-		cvar->Set(static_cast<float>(percent) * 0.01f * max);
-		slider.SetSelectionText(std::to_string(percent) + " %");
-	});
-}
-
-void App::OpenSettings()
-{
-	menu_ = std::make_unique<gui::Menu>();
-	menu_->SetTitle("nastavení");
-
-	CreatePercentSlider(*menu_, "jak moc to řve", "volume", 1.0f);
-	CreatePercentSlider(*menu_, "agresivita krysy", "sensitivity", 1.0f);
-
-	auto& ok = menu_->Add<gui::ButtonMenuItem>("0k");
-	ok.SetClickCallback([this] { menu_.reset(); });
 }
 
 void App::UpdateVolume()
@@ -984,30 +933,205 @@ void App::ProcessServerCmd(CmdLineStream& line)
 
 	if (server_cmd == "start")
 	{
-		run_local_server_ = true;
+        ChangeLocalServerState(true);
 	}
 	else if (server_cmd == "stop")
 	{
-		run_local_server_ = false;
+        ChangeLocalServerState(false);
 	}
 	else
 	{
 		throw std::runtime_error("start nebo stop");
 	}
-
-	AddChatMessage(COL_SUCCESS "ok");
 }
 
 void App::ProcessConnectOrDisconnectCmd(CmdLineStream& line, bool connect)
 {
-	if (connect == connect_)
-	{
+    ChangeConnectState(connect);
+}
+
+void App::ChangeLocalServerState(bool run)
+{
+    if (run == run_local_server_)
+    {
         AddChatMessage(COL_ERROR "tak už to je");
+        return;
+    }
+
+	run_local_server_ = run;
+
+    AddChatMessage(COL_SUCCESS "ok");
+}
+
+void App::ChangeConnectState(bool connect)
+{
+    if (connect == connect_)
+    {
+        AddChatMessage(COL_ERROR "tak už to je");
+        return;
+    }
+
+    connect_ = connect;
+    AddChatMessage(COL_SUCCESS "ok");
+}
+
+void App::ToggleMenu()
+{
+	if (menu_)
+	{
+        menu_.reset();
         return;
 	}
 
-	connect_ = connect;
-    AddChatMessage(COL_SUCCESS "ok");
+    menu_ = std::make_unique<gui::Menu>();
+
+    menu_->SetTitle("fekální gtačko " FEKAL_VERSION);
+    
+	auto& settings_btn = menu_->Add<gui::ButtonMenuItem>("nastavení");
+    settings_btn.SetCentered(true);
+	settings_btn.SetClickCallback([this] { OpenSettings(); });
+
+	// connect controls
+    auto& connect_btn = menu_->Add<gui::ButtonMenuItem>(connect_ ? "odpojit se ze serveru" : "připojit se na server");
+    connect_btn.SetCentered(true);
+	connect_btn.SetClickCallback([this, connect = connect_] {
+        menu_.reset();
+        ChangeConnectState(!connect);
+    });
+
+    // local server controls
+    auto& local_server_btn =
+        menu_->Add<gui::ButtonMenuItem>(run_local_server_ ? "zastavit lokální server" : "spustit lokální server");
+    local_server_btn.SetCentered(true);
+    local_server_btn.SetClickCallback([this, run_local_server = run_local_server_] {
+        menu_.reset();
+        ChangeLocalServerState(!run_local_server);
+    });
+
+    auto& close_btn = menu_->Add<gui::ButtonMenuItem>("zavřít");
+    close_btn.SetCentered(true);
+    close_btn.SetClickCallback([this] { menu_.reset(); });
+}
+
+namespace
+{
+
+void AddSlider(gui::Menu& menu, std::string text, int& value, int min, int max, std::function<void()> changed)
+{
+    auto& slider = menu.Add<gui::SelectMenuItem>(std::move(text));
+    auto on_switch = [&slider, &value, min, max, changed](int v) {
+        auto new_val = glm::clamp(value + v, min, max);
+        bool change = new_val != value;
+        value = new_val;
+
+        slider.SetSelectionText(std::to_string(value) + " %");
+        changed();
+        return change;
+    };
+
+    slider.SetSwitchCallback(on_switch);
+    on_switch(0);
+}
+
+void CreatePercentSlider(gui::Menu& menu, std::string text, const std::string& cvar_name, float max)
+{
+    auto cvar = dynamic_cast<CVar<float>*>(&CVarRegistry::GetClientInstance().GetCVar(cvar_name));
+    if (!cvar)
+        return; // not float cvar
+
+    float current_value = cvar->Get();
+    int percent = glm::clamp(static_cast<int>(glm::round(current_value * 100.0f / max)), 0, 100);
+
+    auto& slider = menu.Add<gui::SelectMenuItem>(std::move(text));
+    slider.SetSelectionText(std::to_string(percent) + " %");
+
+    slider.SetSwitchCallback([&slider, cvar, max, percent](int v) mutable {
+        if (v == 0 || (percent <= 0 && v < 0) || (percent >= 100 && v > 0))
+            return false;
+
+        percent += v;
+        cvar->Set(static_cast<float>(percent) * 0.01f * max);
+        slider.SetSelectionText(std::to_string(percent) + " %");
+		return true;
+	});
+}
+
+void CreateSettingSwitch(gui::Menu& menu, std::string text, const std::string& cvar_name, int min_val, int max_val,
+                         const char* const* options)
+{
+    auto& cvar = CVarRegistry::GetClientInstance().GetCVar(cvar_name);
+    auto current_val_str = cvar.GetString();
+    int current_value = std::stoi(current_val_str);
+    current_value = glm::clamp(current_value, min_val, max_val);
+
+    auto& switcher = menu.Add<gui::SelectMenuItem>(std::move(text));
+    switcher.SetSelectionText(options[current_value - min_val]);
+
+    switcher.SetSwitchCallback([&switcher, &cvar, current_value, min_val, max_val, options](int v) mutable {
+        if (v == 0 || (current_value <= min_val && v < 0) || (current_value >= max_val && v > 0))
+            return false;
+
+        current_value += v;
+        cvar.SetString(std::to_string(current_value));
+        switcher.SetSelectionText(options[current_value - min_val]);
+        return true;
+    });
+}
+
+} // namespace
+
+void App::OpenSettings()
+{
+    menu_ = std::make_unique<gui::Menu>();
+    menu_->SetTitle("nastavení");
+
+    CreatePercentSlider(*menu_, "jak moc to řve", "volume", 1.0f);
+    CreatePercentSlider(*menu_, "agresivita krysy", "sensitivity", 1.0f);
+
+	static const char* const numbers[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
+
+	// graphics settings
+    if (!gfx::Renderer::IsGL())
+	{
+        static const char* const shadow_res_options[] = {
+			"bagetní (256)",
+            "ne absolutní bída (512)",
+            "normální (1024)",
+            "vysoký (2048)",
+            "mám nadbytek VRAM (4096)",
+		};
+        CreateSettingSwitch(*menu_, "rozlišení stínů ze slunce", "r_csm_resolution", 0, 4, shadow_res_options);
+        CreateSettingSwitch(*menu_, "počet splitů stínů ze slunce", "r_csm_cascades", 0, 4, numbers);
+
+        CreateSettingSwitch(*menu_, "rozlišení stínů světel", "r_shadow_resolution", 0, 4, shadow_res_options);
+        CreateSettingSwitch(*menu_, "max počet stínů světel", "r_shadow_count", 0, 8, numbers);
+
+		static const char* const shadow_quality_options[] = {
+			"linear", 
+			"PCF 2x2",
+            "PCF 3x3",
+            "IGN",
+        };
+        CreateSettingSwitch(*menu_, "kvalita stínů", "r_shadow_quality", 0, 3, shadow_quality_options);
+	}
+
+	// chunk settings
+    static const char* const render_distance_options[] = {
+        "žádnej (0 m)",
+        "slepota (500 m LOD2)",
+        "velmi bída (500 m LOD1+)",
+        "dost bída (800 m LOD1+)",
+        "bída (1 km)",
+        "normální (1,5 km)",
+        "vyšší (2 km)",
+        "vysokej (3 km)",
+        "nejvyšší (5 km)",
+    };
+    CreateSettingSwitch(*menu_, "render distance chunků", "wv_chunk_distance", 0, 8, render_distance_options);
+
+    auto& ok = menu_->Add<gui::ButtonMenuItem>("0k");
+    ok.SetCentered(true);
+    ok.SetClickCallback([this] { menu_.reset(); });
 }
 
 AppViewport::AppViewport(App& app) : Super("App Viewport"), app_(app) {}

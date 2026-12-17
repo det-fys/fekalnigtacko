@@ -55,7 +55,10 @@ bool game::view::RemoteMenuView::ProcessUpdateMsg(net::InMessage& msg)
                 auto& select = Add<gui::SelectMenuItem>(text);
                 select.SetSelectionText(selection);
                 select.SetClickCallback([this, i] { OnItemClick(i); });
-                select.SetSwitchCallback([this, i] (int dir) { OnItemSelectionChange(i, dir); });
+                select.SetSwitchCallback([this, i](int dir) {
+                    OnItemSelectionChange(i, dir);
+                    return true;
+                });
                 break;
             }
 

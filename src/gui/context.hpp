@@ -25,7 +25,7 @@ struct Rect
 class Context
 {
 public:
-    Context(std::shared_ptr<const Font> default_font);
+    Context(const float& time, std::shared_ptr<const Font> default_font);
 
     void Begin(const glm::vec2& viewport_size);
 
@@ -57,6 +57,8 @@ public:
     const glm::vec2& GetRealViewportSize() const { return viewport_size_; }
     float GetScale() const { return scale_; }
 
+    float GetTime() const { return time_; }
+
 private:
     void BeginTexture(gfx::TextureID texture);
     void PushRect(const glm::vec2& p0, const glm::vec2& uv0, const glm::vec2& p1, const glm::vec2& uv1, uint32_t color);
@@ -67,6 +69,8 @@ private:
                         uint32_t color);
 
 private:
+    const float& time_;
+
     // generated mesh
     gfx::Mesh mesh_;
 
