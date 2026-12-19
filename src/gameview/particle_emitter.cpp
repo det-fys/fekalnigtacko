@@ -49,19 +49,8 @@ void game::view::ParticleEmitter::Draw(const DrawArgs& args)
 
     for (auto& particle : particles_)
     {
-        // calc matrixa
-        // auto forward = args.eye - particle.position;
-        // auto right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 0.0f, 1.0f))); 
-        // auto up = normalize(glm::cross(right, forward));
         auto dir = args.ctx.eye - particle.position;
-        auto basis = BasisFromDir(dir);
-
-        // scale
-        basis = glm::mat3(
-            basis[0] * particle.size,
-            basis[1],
-            basis[2] * particle.size
-        );
+        auto basis = BasisFromDir(dir) * particle.size;
 
         // rotate around Y
         float c = glm::cos(particle.rotation);
@@ -73,7 +62,7 @@ void game::view::ParticleEmitter::Draw(const DrawArgs& args)
             glm::vec3( s, 0.0f,  c)
         );
 
-        particle.matrix.basis = rotation * basis;
+        particle.matrix.basis = basis * rotation;
         particle.matrix.position = particle.position;
         
         cmd.material = particle.material;
