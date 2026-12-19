@@ -16,7 +16,7 @@
 #include "mapgen/map_layout_sync.hpp"
 #include "gui/misc.hpp"
 
-CVAR_CL(uint8_t, wv_chunk_distance, CV_SAVE, 5, 0, 8);
+CVAR_CL(uint8_t, wv_chunk_distance, CV_SAVE, 8, 0, 8);
 
 game::view::WorldView::WorldView(ClientSession& session, net::InMessage& msg) : 
     session_(session), audiomaster_(session_.GetAudioMaster()), audioplayer_(audiomaster_), emitter_(&audioplayer_)
