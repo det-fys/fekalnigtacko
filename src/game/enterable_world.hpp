@@ -30,8 +30,7 @@ public:
 
     PlayerCharacter* GetPlayerCharacter(Player& player);
 
-    void SetSpawnPoint(const glm::dvec3& pos) { spawnpoint_ = pos; }
-    const glm::dvec3& GetSpawnPoint() const { return spawnpoint_; }
+    virtual glm::dvec3 GetSpawnPoint() { return glm::dvec3(0.0); }
 
 private:
     PlayerCharacter& CreatePlayerCharacter(Player& player, const HumanCharacterTuning& tuning,
@@ -42,7 +41,6 @@ private:
 
 private:
     std::map<Player*, PlayerCharacter*> player_characters_;
-    glm::dvec3 spawnpoint_{};
 
 };
 

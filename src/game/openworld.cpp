@@ -161,9 +161,7 @@ game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo
         PregenerateAllChunks();
     }
 
-    // auto spawn = ow_legacy_map.Get() ? glm::vec3(100.0f, 100.0f, 1.0f) : glm::vec3(0.0f, 0.0f, 5.0f);
-    auto spawn = glm::vec3(100.0f, 100.0f, 1.0f);
-    SetSpawnPoint(GetTerrainPos(spawn));
+    CreateSpawnpoints();
 
     // initial twingo
     VehicleSpawnInfo twingo_info{};
@@ -190,7 +188,7 @@ game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo
 
     for (auto locs = GetLocations("tuning"); const auto& loc : locs)
     {
-        CreateTuningGarage(loc.position, glm::eulerAngles(loc.rotation).x);
+        CreateTuningGarage(loc.position, glm::eulerAngles(loc.rotation).z);
     }
 
     CreatePermaItemPickups("airrifle");
@@ -200,6 +198,7 @@ game::OpenWorld::OpenWorld(Game& game) : EnterableWorld(GetOpenWorldDynamicsInfo
     CreatePermaItemPickups("panzerschreck");
 
     SpawnNpcs();
+    SpawnParkedVehicles();
 
     // cow
     auto& cow = Spawn<Cow>(glm::vec3(0.0f, 0.0f, 2.0f), 0.0f);
@@ -235,6 +234,29 @@ void game::OpenWorld::PlayerInput(Player& player, PlayerInputType type, bool ena
     }
 
     Super::PlayerInput(player, type, enabled);
+}
+
+glm::dvec3 game::OpenWorld::GetSpawnPoint()
+{
+    if (spawnpoints_.empty())
+        return glm::dvec3(0.0);
+
+    return spawnpoints_[rand() % spawnpoints_.size()];
+}
+
+void game::OpenWorld::CreateSpawnpoints()
+{
+    auto spawnlocs = GetLocations("spawn");
+    if (spawnlocs.empty())
+    {
+        spawnpoints_.push_back(GetTerrainPos(glm::dvec3(100.0, 100.0, 1.0)));
+        return;
+    }
+
+    for (const auto& loc : spawnlocs)
+    {
+        spawnpoints_.push_back(loc.position + glm::dvec3(0.0, 0.0, 1.5));
+    }
 }
 
 void game::OpenWorld::SpawnNpcs()
@@ -580,4 +602,66 @@ bool game::OpenWorld::GetRecoveryPosition(const glm::dvec3& current, glm::dvec3&
 
     recovery.z += 5.0f;
     return true;
+}
+
+void game::OpenWorld::SpawnParkedVehicles()
+{
+    if (parking_spots_.empty())
+    {
+        // init parking spots
+        auto locs = GetLocations("parking");
+        parking_spots_.resize(locs.size());
+        for (uint32_t i = 0; i < locs.size(); ++i)
+        {
+            auto& parking_spot = parking_spots_[i];
+            parking_spot.pos = locs[i].position;
+            auto euler_angles = glm::eulerAngles(locs[i].rotation);
+            parking_spot.yaw = euler_angles.z;
+            parking_spot.reserved_until = 0;
+        }
+
+        if (parking_spots_.empty())
+        {
+            // no parking spots :(
+            return;
+        }
+
+        max_pakred_vehicles_ = static_cast<uint32_t>(parking_spots_.size() / 2);
+    }
+
+    available_parking_spots_.clear();
+    auto time = GetTime();
+    for (uint32_t i = 0; i < parking_spots_.size(); ++i)
+    {
+        if (parking_spots_[i].reserved_until <= time)
+        {
+            available_parking_spots_.push_back(i);
+        }
+    }
+
+    auto occupited_spots = static_cast<uint32_t>(parking_spots_.size() - available_parking_spots_.size());
+    if (occupited_spots >= max_pakred_vehicles_)
+    {
+        // a lot of them now, check very later
+        Schedule(RandomInt(10000, 20000), [this] { SpawnParkedVehicles(); });
+        return;
+    }
+
+    auto& spot_idx = available_parking_spots_[rand() % available_parking_spots_.size()];
+    auto& spot = parking_spots_[spot_idx];
+
+    auto& vehicle = SpawnRandomVehicle(spot.pos + glm::dvec3(0.0, 0.0, 2.0), spot.yaw, false);
+    ReserveParkingSpot(vehicle, spot_idx);
+
+    Schedule(RandomInt(50, 150), [this] { SpawnParkedVehicles(); });
+}
+
+void game::OpenWorld::ReserveParkingSpot(DrivableVehicle& vehicle, uint32_t spot_index)
+{
+    parking_spots_[spot_index].reserved_until = GetTime() + 60000; // reserve for 60s
+
+    // reserve again
+    vehicle.Schedule(RandomInt(40000, 50000), [this, &vehicle, spot_index] { 
+        ReserveParkingSpot(vehicle, spot_index);
+    });
 }

@@ -44,7 +44,7 @@ void game::EnterableWorld::PlayerInput(Player& player, PlayerInputType type, boo
         if (current_character->IsDead() && current_character->GetDeathTime() >= 3000)
         {
             auto& tuning = current_character->GetHumanTuning();
-            CreatePlayerCharacter(player, tuning, spawnpoint_, 0.0f);
+            CreatePlayerCharacter(player, tuning, GetSpawnPoint(), 0.0f);
         }
 
         return;
