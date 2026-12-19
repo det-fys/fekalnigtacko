@@ -307,10 +307,14 @@ void mg::ChunkGenerator::AddMesh(const FarMatrix& matrix, uint32_t mesh_id, uint
 uint32_t mg::ChunkGenerator::GetTerrainColor(const glm::dvec2& pos) const
 {
     const auto tile = GetTileAtPos(pos);
-    const auto ground_type = tile ? tile->ground_type : GROUND_GRASS;
+    auto ground_type = tile ? tile->ground_type : GROUND_GRASS;
     const auto forest_level = tile ? static_cast<float>(tile->forest_level) / 255.0f : 0.0f;
 
-    // auto sea_level = tile ? tile->height : -100.0f;
+    auto sea_level = tile ? tile->height : -100.0f;
+    if (sea_level < 10.0f)
+    {
+        ground_type = GROUND_SAND;
+    }
 
     auto ground_type_level = ground_type == GROUND_FOREST ? forest_level : 0.0f;
 
